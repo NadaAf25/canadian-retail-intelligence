@@ -1,24 +1,47 @@
 # Analytical Objectives
 
-This document lists the business questions the platform must answer.
-Each objective is linked to the project phase that delivers it.
+This document defines the business questions the Canadian Retail Intelligence
+Platform must answer. Each objective is linked to the phase responsible for
+delivering it.
 
 | # | Objective | Business question | Delivered in |
 |---|-----------|-------------------|--------------|
-| 1 | Measure total sales | How large is Canadian retail and how has it evolved? | Phase 7 |
-| 2 | Compare provinces | Which provinces generate the most sales and which grow fastest? | Phase 7 |
-| 3 | Compare industries | Which industries are the largest, growing or declining? | Phase 7 |
-| 4 | Study annual growth | How do sales compare with the same period last year? | Phase 5, 7 |
-| 5 | Track e-commerce | How fast is online retail growing and what is its share? | Phase 7 |
-| 6 | Detect trends and seasonality | When are the peaks and slowdowns during the year? | Phase 7, 8 |
-| 7 | Forecast sales | What can we expect for the next 12 months? | Phase 8 |
+| 1 | Measure retail sales performance | How large is Canadian retail, and how have sales evolved over time? | Phase 5, 7 |
+| 2 | Compare provincial performance | Which provinces generate the most retail sales, and which grow fastest? | Phase 5, 7 |
+| 3 | Analyze provincial differences | How do retail trends, growth rates and seasonal patterns differ between selected provinces? | Phase 7 |
+| 4 | Compare industry performance | Which industries are the largest, growing fastest or declining? | Phase 5, 7 |
+| 5 | Measure annual and monthly growth | How do sales compare with the previous month and the same period last year? | Phase 5, 7 |
+| 6 | Analyze e-commerce trends | How fast are online retail sales growing, and what share of retail sales do they represent when definitions are compatible? | Phase 7 |
+| 7 | Examine inflation-adjusted growth | Are retail sales increasing in real terms after accounting for inflation? (subject to data availability) | Phase 7 |
+| 8 | Detect trends and seasonality | When do retail sales peak or slow down, and how do seasonal patterns vary across provinces and industries? | Phase 7, 8 |
+| 9 | Identify changing industry dynamics | Which industries are gaining or losing importance within retail over time? | Phase 7 |
+| 10 | Forecast retail sales | What are the expected retail sales trends over the next 12 months? | Phase 8 |
 
-## Scope rules
-- Analysis is done by period, province and industry (aggregated data only).
-- Measures are combined only when their definitions are compatible.
-- Seasonally adjusted and unadjusted values are never mixed.
+## Scope Rules
+- Analysis uses aggregated data by period, province, industry and other compatible dimensions.
+- Measures are combined only when definitions, units, geographic coverage, periods and statistical characteristics are compatible.
+- Seasonally adjusted and unadjusted values are never mixed in the same analysis.
+- Nominal sales and inflation-adjusted sales are clearly distinguished.
+- Growth rates are calculated using appropriate comparison periods.
+- Market share calculations use explicitly defined and compatible denominators.
+- Forecasts are evaluated with chronological train/test splits to avoid data leakage.
+- Results are interpreted carefully and do not imply causal relationships.
 
-## Out of scope
-- Individual customer behaviour
-- Store-level or product-level analysis
-- Causal claims (the project describes and forecasts, it does not prove causes)
+## Out of Scope
+- Individual customer behaviour and customer segmentation.
+- Store-level or product-level analysis.
+- Customer lifetime value, churn or RFM analysis.
+- Causal inference or claims that one factor directly causes sales changes.
+- Predicting individual purchasing decisions.
+- Combining incompatible datasets to produce misleading indicators.
+
+## Analytical Deliverables
+- Retail sales performance analysis
+- Provincial and industry comparisons
+- Year-over-year and month-over-month growth indicators
+- E-commerce trend analysis
+- Inflation-adjusted sales analysis, subject to data availability and methodology
+- Seasonality and trend analysis
+- Twelve-month sales forecasting
+- Interactive Power BI dashboard
+- Documented business insights and recommendations

@@ -1,51 +1,83 @@
 # Business Problem
 
 ## Context
-Retail is one of the main drivers of the Canadian economy. Statistics Canada
-publishes monthly retail trade data, but it is spread across several tables
-(by province, by industry, e-commerce) with different dimensions and levels
-of detail, so they cannot be compared directly.
+The Canadian retail sector is an important component of the national economy.
+Statistics Canada publishes official retail trade statistics covering sales by
+geography, industry and other dimensions.
+
+However, these datasets are distributed across multiple statistical tables with
+different structures, dimensions, definitions and levels of detail. Accessing,
+cleaning, reconciling and analyzing them requires multiple manual steps.
 
 ## Problem
-Analysts and decision-makers who want to understand how the retail sector is
-evolving must currently:
-- consult each table separately,
-- clean and reconcile the data by hand,
-- rebuild the same indicators every time the data is updated.
+Analysts and decision-makers seeking to understand Canadian retail trends face
+several challenges:
+- Consulting multiple statistical tables independently.
+- Cleaning and standardizing data from different sources.
+- Reconciling dimensions, units, periods and statistical definitions.
+- Rebuilding business indicators whenever datasets are updated.
+- Comparing provincial and industry performance consistently.
+- Distinguishing nominal sales growth from inflation-adjusted growth.
+- Identifying trends, seasonal patterns and potential slowdowns.
+- Producing reliable forecasts from historical data.
 
-There is no unified, reliable and automated view of the sector.
+These challenges make it difficult to maintain a consistent, reproducible and
+comprehensive view of Canadian retail performance.
 
 ## Solution
-The Canadian Retail Intelligence Platform is a local, end-to-end data platform
-with two complementary sides.
+The Canadian Retail Intelligence Platform is a local, end-to-end data platform that integrates official Canadian retail statistics into a structured, reproducible and analytics-ready environment. It combines two components.
 
-**Data Engineering side**
+**Data Engineering**
 - Automated ingestion from the Statistics Canada Web Data Service API
-- Bronze / Silver / Gold data layers with documented quality checks
-- A PostgreSQL star-schema data warehouse modelled with dbt Core
-- Automated tests and local orchestration with Airflow
+- Raw data preservation through a Bronze layer
+- Cleaning, standardization and validation through a Silver layer
+- Analytics-ready transformations through a Gold layer
+- A PostgreSQL data warehouse using a dimensional star schema
+- SQL transformations managed with dbt Core
+- Automated data quality tests
+- Local pipeline orchestration using Apache Airflow
 
-**Data Analytics side**
-- A dictionary of business KPIs (YoY growth, market share, e-commerce share...)
-- Exploratory and business analysis by province, industry and period
-- Seasonality analysis and 12-month sales forecasts
-- An interactive Power BI dashboard with actionable insights
+**Data Analytics**
+- A documented business KPI framework
+- Retail sales analysis by province, industry and period
+- Month-over-month and year-over-year growth analysis
+- Provincial and industry comparisons
+- E-commerce trend analysis
+- Inflation-adjusted sales analysis, where supported by compatible data
+- Trend and seasonality analysis
+- Twelve-month sales forecasting
+- An interactive Power BI dashboard
+- Evidence-based business insights and recommendations
 
-## Target users
-Market analysts, sales managers, planning teams and decision-makers.
+## Target Users
+- Market analysts
+- Retail business analysts
+- Sales managers
+- Business planning teams
+- Economic research teams
+- Decision-makers interested in Canadian retail trends
 
-## Decisions supported
-- Which provinces and industries to prioritise
-- When to anticipate seasonal peaks and slowdowns
-- What growth rate to expect for e-commerce
-- Which industries show signs of slowing down
+## Decisions Supported
+- Identifying provinces with stronger retail performance
+- Comparing growth opportunities across industries
+- Understanding seasonal sales patterns
+- Evaluating e-commerce growth
+- Distinguishing nominal growth from real growth
+- Identifying industries showing signs of slowdown
+- Supporting planning through historical trends and forecasts
 
 ## Limitations
-The data is aggregated: the project analyses periods, provinces and
-industries, not individual customer behaviour. Table definitions and
-coverage differ, so only compatible measures are combined.
+- Data are aggregated: no individual customer, store or product-level observations.
+- Statistical tables may differ in definitions, coverage, dimensions and update frequency.
+- Only compatible measures will be combined.
+- Inflation-adjusted analysis depends on an appropriate price index and a documented methodology.
+- Forecasts are estimates based on historical patterns and are subject to uncertainty.
+- The project describes trends and supports forecasting; it does not establish causal relationships.
 
-## Why this project
-I chose this project to build a complete data platform on real public data,
-from the raw source to the final dashboard, and to understand every link in
-the chain.
+## Why This Project
+This project was selected to develop and demonstrate a complete Data Analyst and Data Engineer skill set through a real-world data platform.
+
+It provides hands-on experience with data ingestion, data quality, ETL/ELT,
+dimensional modelling, SQL, analytics engineering, statistical analysis, forecasting, orchestration and business intelligence.
+
+The objective is to build a reproducible end-to-end solution using real public data, from the original source to actionable analytical outputs.
