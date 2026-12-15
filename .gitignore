@@ -221,3 +221,34 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ============================================
+# Canadian Retail Intelligence
+# ============================================
+
+# Data (regenerable by the pipeline)
+data/bronze/*
+data/silver/*
+data/gold/*
+!data/bronze/.gitkeep
+!data/silver/.gitkeep
+!data/gold/.gitkeep
+*.parquet
+*.csv.zip
+
+# Pipeline logs and outputs
+logs/
+airflow/logs/
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Docker / local PostgreSQL
+pgdata/
+postgres_data/
+
+# System files
+.DS_Store
+Thumbs.db
