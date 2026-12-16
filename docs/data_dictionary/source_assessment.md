@@ -6,7 +6,7 @@ Canada website, in the cube metadata or in the downloaded data file
 (see `notebooks/01_data_exploration.ipynb`), not assumed.
 Items marked "to verify" are still open.
 
-Assessment date: 2026-12-15
+Assessment date: 2026-12-16
 
 ## Project conventions
 
@@ -63,17 +63,21 @@ Columns (English export), in file order:
 
 ### Series structure
 
-| Geography group | Series per geography | Content |
-|-----------------|----------------------|---------|
-| Canada | 62 | 30 industries unadjusted, 30 industries seasonally adjusted, plus e-commerce (unadjusted and seasonally adjusted) |
-| 13 provinces and territories, Montréal, Toronto, Vancouver | 31 | 30 industries unadjusted, plus total retail (44-45) seasonally adjusted |
-| 6 smaller CMAs (Quebec, Gatineau, Ottawa, Winnipeg, Calgary, Edmonton) | 30 | 30 industries unadjusted only |
+| Geography group | Series per geography | Months per series | Content |
+|-----------------|----------------------|-------------------|---------|
+| Canada | 62 | 117 (cannabis: 96) | 30 industries unadjusted, 30 industries seasonally adjusted, plus e-commerce (unadjusted and seasonally adjusted) |
+| 13 provinces and territories, Montréal, Toronto, Vancouver | 31 | 117 (cannabis: 96) | 30 industries unadjusted, plus total retail (44-45) seasonally adjusted |
+| 6 smaller CMAs (Quebec, Gatineau, Ottawa, Winnipeg, Calgary, Edmonton) | 30 | 93 | 30 industries unadjusted only; history starts in 2019-01 |
 
 Check: 62 + 16 x 31 + 6 x 30 = 738 series. Rows per geography: Canada 7,212; the 16
-geographies of the second group 3,606 each; the 6 smaller CMAs 2,790 each; total 81,648.
+geographies of the second group 3,606 each; the 6 smaller CMAs 2,790 each (30 x 93);
+total 81,648.
 
-The series counts per group are consistent with the structure above; the exact list of
-industries per group is assumed from these counts.
+The series counts per group match the structure above. Verified: outside Canada, the
+only seasonally adjusted series is total retail trade [44-45].
+
+The 6 smaller CMAs: all 180 series have 93 months, from 2019-01 to 2026-09 (no gaps,
+verified). Their history starts 24 months later than the other geographies.
 
 ### Status codes
 
@@ -91,6 +95,15 @@ industries per group is assumed from these counts.
 
 Legend also contains `p` (provisional), `r` (revised), `t` (terminated), `<LDD`, `0s`
 and `...`; these codes do not appear in this file.
+
+Quality codes by year:
+
+- 2017 to 2019: quality codes A to E are not published; the only codes present are
+  x, F and "..".
+- 2020 to 2022: codes A to E appear progressively; most values still have an empty `STATUS`.
+- From 2023: every published value carries a code (A to E); no empty `STATUS` remains.
+- Quality indicators are therefore comparable only from 2023.
+- x and F occur in every year. ".." occurs in every year except 2022.
 
 ### Missing values
 
@@ -134,15 +147,19 @@ Industry-level analysis for the three territories is therefore mostly unavailabl
   Canada; purchases from foreign retailers are excluded.
 - E-commerce share of total retail sales, Canada, seasonally adjusted, 2026-09: 7.55%
   (last six months: 7.10%, 7.05%, 7.69%, 7.63%, 7.62%, 7.55%, from April to September 2026).
-- Visible breaks in the Canada e-commerce series: April 2020 (+53% versus March 2020) and
-  January 2024 (+25% versus December 2023). The cube notes do not explain them;
-  to investigate in the analysis phase.
+- Visible breaks in the Canada e-commerce series (seasonally adjusted): March 2020
+  (+20.7%), April 2020 (+52.7%), January 2021 (+21.2%) and January 2024 (+24.8%).
+- In the unadjusted series, the largest monthly increases are April 2020 (+59.6%),
+  November 2017 (+41.5%), March 2020 (+40.9%) and November 2018 (+40.8%). The two
+  Novembers reflect seasonality, not a break.
+- The cube notes do not explain the breaks; to investigate in the analysis phase.
 
 ### Industry notes
 
 - NAICS levels are nested: summing all industries double counts. The industry
   dimension needs a level attribute and a parent link.
-- Cannabis retailers [459993]: series starts in 2018-10 (2,286 rows). Cube note 3: before
+- Cannabis retailers [459993]: series starts in 2018-10 (2,286 rows). In the 6 smaller
+  CMAs it starts with the rest of their history, in 2019-01. Cube note 3: before
   January 2020, values labelled seasonally adjusted for this industry are actually
   unadjusted.
 
@@ -171,15 +188,16 @@ Industry-level analysis for the three territories is therefore mostly unavailabl
 Observations:
 - Not assessed yet.
 
-## Tables 20-10-0056-02 and 20-10-0056-03 (to verify)
+## Tables 20-10-0056-02 and 20-10-0056-03
 
 | Table ID | Exists? | Title | Content |
 |----------|---------|-------|---------|
-| 20-10-0056-02 | to verify | | |
-| 20-10-0056-03 | to verify | | |
+| 20-10-0056-02 | Not confirmed | n/a | Not needed |
+| 20-10-0056-03 | Not confirmed | n/a | Not needed |
 
 Where are e-commerce sales published?
 - In table 20-10-0056-01, as a member of the "Sales" dimension (Canada, NAICS 44-45 only).
+  Industry sales are in the same table, so no separate table is needed.
 
 ## Compatibility between tables
 
@@ -209,3 +227,6 @@ Where are e-commerce sales published?
    total retail level.
 10. `dim_industry` gets a level attribute and a parent link; market shares by industry
     are computed only between industries of the same level.
+11. Analyses comparing the 6 smaller CMAs with other geographies use only the months
+    they have in common (2019-01 to 2026-09).
+12. Quality-code indicators are used only from 2023 onward.
