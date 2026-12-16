@@ -1,52 +1,158 @@
 # Source Assessment
 
 Assessment of the Statistics Canada tables considered for the Canadian Retail
-Intelligence Platform. Everything in this document is verified directly on the
-Statistics Canada website, in the downloaded cube metadata or in the data file,
-not assumed. Items marked "to verify" are still open.
+Intelligence Platform. Everything in this document is verified on the Statistics
+Canada website, in the cube metadata or in the downloaded data file
+(see `notebooks/01_data_exploration.ipynb`), not assumed.
+Items marked "to verify" are still open.
 
 Assessment date: 2026-12-15
 
+## Project conventions
+
+- **Language:** the whole project (documents, code, outputs) is in English. The
+  English CSV export is used as the source file.
+- **Join keys:** tables are joined on language-independent keys (`dguid`,
+  `vector`, `coordinate`, NAICS code), never on labels. Labels are only used for
+  display. Example of why: the English file writes "Montréal, Quebec" with an
+  accent on Montréal but none on Quebec.
+- **Bronze layer:** the downloaded file is stored untouched, with its download date.
+
 ## Table 1: 20-10-0056-01
+
+### Table description
 
 | Item | Value |
 |------|-------|
-| Title | Ventes mensuelles du commerce de détail par province et territoire (x 1 000) |
-| Product ID | 20100056 (replaces table 20-10-0008, note 1) |
+| Title | Monthly retail trade sales by province and territory (x 1,000) |
+| Product ID | 20100056 (replaces table 20-10-0008, cube note 1) |
 | Cube status | Active, still updated |
 | Frequency | Monthly |
 | First period | 2017-01 |
 | Last period | 2026-09 (release of 2026-11-20) |
-| Number of dimensions | 4: Geography, NAICS industry, Sales, Adjustments |
-| Geography | 23 members: Canada, 10 provinces, 3 territories, 9 CMAs (Montréal, Québec, Gatineau, Toronto, Ottawa, Winnipeg, Calgary, Edmonton, Vancouver); each CMA has its province as parent |
-| Industry (NAICS) | 30 members, hierarchy of up to 4 levels (44-45, then 3-digit, 4-digit, 5/6-digit codes); includes Statistics Canada groupings 459A and 459B |
+| Distinct periods | 117 |
+| Dimensions | 4: Geography, NAICS industry, Sales, Adjustments |
+| Geography | 23 members: Canada, 10 provinces, 3 territories, 9 CMAs (Montréal, Quebec, Gatineau, Toronto, Ottawa, Winnipeg, Calgary, Edmonton, Vancouver); each CMA has its province as parent |
+| Industry (NAICS) | 30 members, hierarchy of up to 4 levels (44-45, then 3-digit, 4-digit and 5/6-digit codes); includes Statistics Canada groupings 459A and 459B |
 | Sales | 2 members: total retail sales; retail e-commerce sales (child of total retail sales) |
-| Seasonal adjustment | 2 members: not seasonally adjusted, seasonally adjusted |
-| Unit and scalar factor | Dollars, scalar factor "milliers" (thousands), confirmed in the data file |
-| Status and quality symbols | A to F (quality), .. (unavailable), x (confidential), p (provisional), r (revised), t (terminated), <LDD, 0s, ... |
-| Data file | 81,648 data rows, 17 columns, semicolon separated, UTF-8, quoted values, French column names |
-| Contains e-commerce? | Yes, as a member of the "Ventes" dimension (not a separate table) |
+| Adjustments | 2 members: unadjusted, seasonally adjusted |
+| Unit | Dollars, scalar factor "thousands" (one unit and one scalar factor in the whole file) |
+| Decimals | 0 |
 
-Columns of the data file (French export):
-PÉRIODE DE RÉFÉRENCE, GÉO, DGUID, Système de classification des industries de
-l'Amérique du Nord (SCIAN), Ventes, Ajustements, UNITÉ DE MESURE, IDENTIFICATEUR
-D'UNITÉ DE MESURE, FACTEUR SCALAIRE, IDENTIFICATEUR SCALAIRE, VECTEUR,
-COORDONNÉES, VALEUR, STATUS, SYMBOLE, TERMINÉ, DÉCIMALES.
+### Data file
 
-Observations:
-- The web page shows a filtered view; the full table contains many more dimension members than displayed.
-- Quality symbol and value are separate columns in the data file (STATUS, VALEUR). STATUS and SYMBOLE are empty for early rows such as 2017-01 (to verify across the whole file).
-- COORDONNÉES encodes the series as Geography.Industry.Sales.Adjustment member IDs (for example 1.14.1.1 is Canada, NAICS 4453, total sales, not seasonally adjusted). VECTEUR is the unique series identifier.
-- The sum of provinces and territories matches Canada within 2 (thousand dollars) for September 2026 (total retail sales, seasonally adjusted).
-- NAICS levels are nested: summing all industries would double count. The industry dimension needs a level attribute and a parent link.
-- The cube is sparse: about 167,000 rows would exist if every combination were present, against 81,648 in the file.
-- E-commerce (seasonally adjusted, NAICS 44-45) is shown for Canada only on the web page: all provinces and territories show ".." for every month from 2017-01 to 2026-09. In the sample of the data file, e-commerce rows exist only for NAICS 44-45. Other industries and CMAs to verify.
-- Note 4: e-commerce covers only online sales by retailers established in Canada; purchases from foreign retailers are excluded.
-- Note 3: for cannabis retailers [459993], data before January 2020 labelled seasonally adjusted are actually not seasonally adjusted. Start date of this series to verify.
-- Quality symbols (A/B/C) are absent for 2017-2019 e-commerce values on the web page and present from 2020.
-- Visible breaks in the Canada e-commerce series (seasonally adjusted): April 2020 (+53% vs March 2020) and January 2024 (+25% vs December 2023). The table notes do not explain them; to investigate.
-- The legend includes provisional (p) and revised (r) symbols, so recent values can be revised between releases. Each extraction must be stored with its download date.
-- E-commerce share of total retail sales, Canada, September 2026 (seasonally adjusted): about 7.5% (5,682,489 / 75,311,406).
+| Item | Value |
+|------|-------|
+| File | `data/bronze/20100056.csv` (English export, about 16.6 MB) |
+| Rows | 81,648 data rows, 17 columns |
+| Format | Comma separated, quoted values, UTF-8 |
+| Distinct series (`vector`) | 738 |
+
+Columns (English export), in file order:
+`REF_DATE`, `GEO`, `DGUID`, `North American Industry Classification System (NAICS)`,
+`Sales`, `Adjustments`, `UOM`, `UOM_ID`, `SCALAR_FACTOR`, `SCALAR_ID`, `VECTOR`,
+`COORDINATE`, `VALUE`, `STATUS`, `SYMBOL`, `TERMINATED`, `DECIMALS`.
+
+- `VECTOR` is the unique series identifier.
+- `COORDINATE` has 4 parts: geography member id, industry member id, sales member id,
+  adjustment member id. Example: `1.14.1.1` is Canada, industry member 14, total
+  retail sales, unadjusted. Sales id `2` is e-commerce; adjustment id `2` is
+  seasonally adjusted.
+- `SYMBOL` and `TERMINATED` are empty in all 81,648 rows.
+- `STATUS` carries the quality or availability code (values below).
+
+### Series structure
+
+| Geography group | Series per geography | Content |
+|-----------------|----------------------|---------|
+| Canada | 62 | 30 industries unadjusted, 30 industries seasonally adjusted, plus e-commerce (unadjusted and seasonally adjusted) |
+| 13 provinces and territories, Montréal, Toronto, Vancouver | 31 | 30 industries unadjusted, plus total retail (44-45) seasonally adjusted |
+| 6 smaller CMAs (Quebec, Gatineau, Ottawa, Winnipeg, Calgary, Edmonton) | 30 | 30 industries unadjusted only |
+
+Check: 62 + 16 x 31 + 6 x 30 = 738 series. Rows per geography: Canada 7,212; the 16
+geographies of the second group 3,606 each; the 6 smaller CMAs 2,790 each; total 81,648.
+
+The series counts per group are consistent with the structure above; the exact list of
+industries per group is assumed from these counts.
+
+### Status codes
+
+| STATUS | Rows | Meaning |
+|--------|------|---------|
+| (empty) | 39,321 | Value present, no quality code published |
+| A | 17,816 | Excellent quality |
+| B | 6,775 | Very good |
+| C | 4,484 | Good |
+| D | 1,944 | Acceptable |
+| E | 748 | Use with caution |
+| F | 820 | Too unreliable to be published (value empty) |
+| x | 9,148 | Confidential (value empty) |
+| .. | 592 | Not available for a specific reference period (value empty) |
+
+Legend also contains `p` (provisional), `r` (revised), `t` (terminated), `<LDD`, `0s`
+and `...`; these codes do not appear in this file.
+
+### Missing values
+
+- 10,560 rows have an empty `VALUE`. This equals exactly x (9,148) + F (820) + .. (592).
+- No row has a value together with a status of x, F or "..".
+- No duplicated (`REF_DATE`, `VECTOR`) pair, no negative value and no zero value.
+
+| Status | Rows | Series | Geographies | Industries | First period | Last period |
+|--------|------|--------|-------------|------------|--------------|-------------|
+| .. | 592 | 14 | 3 | 12 | 2017-06 | 2026-09 |
+| F | 820 | 70 | 19 | 15 | 2017-01 | 2026-09 |
+| x | 9,148 | 141 | 15 | 29 | 2017-01 | 2026-09 |
+
+Geographies most affected (each geography has 3,606 rows):
+
+| Geography | x | .. | Share of rows without a value (x + ..) |
+|-----------|---|----|-----------------------------------------|
+| Nunavut | 2,428 | 502 | about 81% |
+| Northwest Territories | 2,384 | 45 | about 67% |
+| Yukon | 2,143 | 45 | about 61% |
+| Prince Edward Island | 899 | 0 | about 25% |
+
+Industry-level analysis for the three territories is therefore mostly unavailable.
+
+### Seasonal adjustment coverage
+
+- 5,478 seasonally adjusted rows out of 81,648 (about 7%).
+- Canada: all 30 industries are available seasonally adjusted.
+- The 16 other geographies with seasonally adjusted data (13 provinces and territories,
+  Montréal, Toronto, Vancouver): only total retail trade [44-45].
+- The 6 smaller CMAs: no seasonally adjusted data.
+- Consequence: month-over-month growth (seasonally adjusted data only) exists for
+  Canada by industry, and for total retail by province, territory and the 3 large CMAs.
+  Year-over-year growth can be computed everywhere on unadjusted data.
+
+### E-commerce coverage
+
+- 234 rows = 117 months x 2 adjustments.
+- Only Canada and only retail trade [44-45]: no province, no CMA, no other industry.
+- Cube note 4: e-commerce covers only online sales by retailers established in
+  Canada; purchases from foreign retailers are excluded.
+- E-commerce share of total retail sales, Canada, seasonally adjusted, 2026-09: 7.55%
+  (last six months: 7.10%, 7.05%, 7.69%, 7.63%, 7.62%, 7.55%, from April to September 2026).
+- Visible breaks in the Canada e-commerce series: April 2020 (+53% versus March 2020) and
+  January 2024 (+25% versus December 2023). The cube notes do not explain them;
+  to investigate in the analysis phase.
+
+### Industry notes
+
+- NAICS levels are nested: summing all industries double counts. The industry
+  dimension needs a level attribute and a parent link.
+- Cannabis retailers [459993]: series starts in 2018-10 (2,286 rows). Cube note 3: before
+  January 2020, values labelled seasonally adjusted for this industry are actually
+  unadjusted.
+
+### Consistency checks
+
+- Total retail, seasonally adjusted, 2026-09: Canada 75,311,406; sum of the 13
+  provinces and territories 75,311,408; gap of 2 (thousand dollars), caused by rounding.
+  Provincial market shares will therefore add up to 100% within rounding.
+- The values of the data file match the values displayed on the website (for example
+  Canada, 2017-01, e-commerce, seasonally adjusted: 1,236,885).
 
 ## Table 2: 20-10-0067-01
 
@@ -61,7 +167,6 @@ Observations:
 | Seasonal adjustment | to verify |
 | Unit and scalar factor | to verify |
 | Status and quality symbols | to verify |
-| Contains e-commerce? | to verify |
 
 Observations:
 - Not assessed yet.
@@ -74,9 +179,9 @@ Observations:
 | 20-10-0056-03 | to verify | | |
 
 Where are e-commerce sales published?
-- In table 20-10-0056-01, as a member of the "Ventes" dimension (NAICS 44-45, Canada, in the data checked so far).
+- In table 20-10-0056-01, as a member of the "Sales" dimension (Canada, NAICS 44-45 only).
 
-## Compatibility Between Tables
+## Compatibility between tables
 
 | Question | Answer |
 |----------|--------|
@@ -89,5 +194,18 @@ Where are e-commerce sales published?
 
 ## Decisions
 
-- E-commerce analysis will be limited to the national level unless other geographies or industries are confirmed to have data.
-- Seasonally adjusted series are not used for cannabis retailers before 2020.
+1. The project is written in English; sources are downloaded in English.
+2. Joins use `dguid`, `vector`, `coordinate` and NAICS codes, not labels.
+3. Bronze keeps the file untouched, including empty values and status codes.
+4. Silver keeps `status` as its own column, converts `value` to a number and leaves it
+   null when the status is x, F or "..". Values are never imputed.
+5. `symbol` and `terminated` are empty in this release: they are dropped in Silver but
+   checked again at every new download.
+6. E-commerce analysis is national only (Canada, total retail), as the data show.
+7. Seasonal adjustment limits month-over-month growth as described above.
+8. Cannabis retailers are not used in seasonally adjusted comparisons before January 2020.
+9. Industry-level analysis of Nunavut, the Northwest Territories and Yukon is not
+   reliable (most values are confidential or unavailable); territories are analysed at
+   total retail level.
+10. `dim_industry` gets a level attribute and a parent link; market shares by industry
+    are computed only between industries of the same level.
