@@ -2,7 +2,7 @@
 
 End-to-end data platform on Statistics Canada retail data: ingestion, warehouse, dbt, forecasting and Power BI.
 
-> **Status:** in progress. Phases 1 and 2 are complete (business understanding and data discovery). Next: Phase 3, development environment.
+> **Status:** in progress. Phases 1 to 3 are complete (business understanding, data discovery and development environment). Next: Phase 4, data ingestion pipeline.
 
 ## Overview
 
@@ -40,8 +40,8 @@ Both tables were profiled and checked against each other in Phase 2. See the
 |-------|------|--------|
 | 1 | Project setup and business understanding | Done |
 | 2 | Data discovery and source analysis | Done |
-| 3 | Development environment | Next |
-| 4 | Data ingestion pipeline | Planned |
+| 3 | Development environment | Done |
+| 4 | Data ingestion pipeline | Next |
 | 5 | Data lake and transformation (Bronze / Silver / Gold) | Planned |
 | 6 | Data warehouse and dimensional modeling | Planned |
 | 7 | dbt transformation layer | Planned |
