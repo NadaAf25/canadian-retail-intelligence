@@ -12,7 +12,7 @@ delivering it. Phase numbers refer to the project roadmap in the README.
 | 4 | Compare industry performance | Which industries are the largest, growing fastest or declining? | Phase 8, 10 |
 | 5 | Measure annual and monthly growth | How do sales compare with the previous month and the same period last year? | Phase 8, 10 |
 | 6 | Analyze e-commerce trends | How fast are online retail sales growing, and what share of retail sales do they represent when definitions are compatible? | Phase 8, 10 |
-| 7 | Examine inflation-adjusted growth | Are retail sales increasing in real terms after accounting for inflation? (subject to data availability) | Phase 8, 10 |
+| 7 | Examine inflation-adjusted growth | Are retail sales increasing in real terms after accounting for inflation? (Canada and industries, seasonally adjusted; no provincial real series) | Phase 8, 10 |
 | 8 | Detect trends and seasonality | When do retail sales peak or slow down, and how do seasonal patterns vary across provinces and industries? | Phase 8, 9 |
 | 9 | Identify changing industry dynamics | Which industries are gaining or losing importance within retail over time? | Phase 8, 10 |
 | 10 | Forecast retail sales | What are the expected retail sales trends over the next 12 months? | Phase 9, 10 |
@@ -25,6 +25,7 @@ foundation that all objectives depend on.
 - Measures are combined only when definitions, units, geographic coverage, periods and statistical characteristics are compatible.
 - Seasonally adjusted and unadjusted values are never mixed in the same analysis.
 - Nominal sales and inflation-adjusted sales are clearly distinguished.
+- Inflation-adjusted analysis is national and seasonally adjusted only, because the source table (20-10-0067-01) covers Canada only.
 - Growth rates are calculated using appropriate comparison periods.
 - Market share calculations use explicitly defined and compatible denominators.
 - Forecasts are evaluated with chronological train/test splits to avoid data leakage.
@@ -43,7 +44,7 @@ foundation that all objectives depend on.
 - Provincial and industry comparisons
 - Year-over-year and month-over-month growth indicators
 - E-commerce trend analysis
-- Inflation-adjusted sales analysis, subject to data availability and methodology
+- Inflation-adjusted sales analysis for Canada and its industries (seasonally adjusted)
 - Seasonality and trend analysis
 - Twelve-month sales forecasting
 - Interactive Power BI dashboard

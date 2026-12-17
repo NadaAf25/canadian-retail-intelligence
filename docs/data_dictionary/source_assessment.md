@@ -2,8 +2,9 @@
 
 Assessment of the Statistics Canada tables considered for the Canadian Retail
 Intelligence Platform. Everything in this document is verified on the Statistics
-Canada website, in the cube metadata or in the downloaded data file
-(see `notebooks/01_data_exploration.ipynb`), not assumed.
+Canada website, in the cube metadata or in the downloaded data files
+(see `notebooks/01_data_exploration.ipynb` and
+`notebooks/01b_price_volume_exploration.ipynb`), not assumed.
 Items marked "to verify" are still open.
 
 Assessment date: 2026-12-16
@@ -173,20 +174,81 @@ Industry-level analysis for the three territories is therefore mostly unavailabl
 
 ## Table 2: 20-10-0067-01
 
+### Table description
+
 | Item | Value |
 |------|-------|
-| Title | to verify |
-| Frequency | to verify |
-| First period | to verify |
-| Last period | to verify |
-| Geography values | to verify |
-| Industry (NAICS) values | to verify |
-| Seasonal adjustment | to verify |
-| Unit and scalar factor | to verify |
-| Status and quality symbols | to verify |
+| Title | Monthly retail sales, price, and volume, seasonally adjusted (x 1,000,000) |
+| Product ID | 20100067 |
+| Frequency | Monthly |
+| First period | 2017-01 |
+| Last period | 2026-09 |
+| Distinct periods | 117, no missing month |
+| Dimensions in the file | 2: NAICS industry, Sales / price / volume (no Adjustments column: the whole table is seasonally adjusted, as its title states) |
+| Geography | 1 member: Canada (DGUID 2021A000011124). No province, territory or CMA |
+| Industry (NAICS) | 30 members, the same 30 codes as table 1 (verified on codes) |
+| Measures | 4 members (see below) |
+| Unit | Dollars (7,095 rows) and Index (117 rows); scalar factor "millions" |
+| Decimals | 0 for dollar series, 1 for the price index |
 
-Observations:
-- Not assessed yet.
+### Data file
+
+| Item | Value |
+|------|-------|
+| File | `data/bronze/20100067.csv` (English export, about 1.5 MB) |
+| Rows | 7,212 data rows, 16 columns (same as table 1 without `Adjustments`) |
+| Distinct series (`vector`) | 62 |
+| Coordinate | 3 parts: geography, industry, measure |
+
+### Measures (Sales, price and volume)
+
+| Measure | Series | Rows | Unit | Scope |
+|---------|--------|------|------|-------|
+| Retail sales in current prices | 30 | 3,489 | Dollars (millions) | 30 industries |
+| Retail sales at 2017 constant prices (Unchained Laspeyres Index) | 30 | 3,489 | Dollars (millions) | 30 industries |
+| Retail sales Chained Fisher volume index (scaled to equal 100 in 2017) | 1 | 117 | Dollars (millions) | Total retail [44-45] only |
+| Fisher Chained Price Index (scaled to equal 100 in 2017) | 1 | 117 | Index | Total retail [44-45] only |
+
+Check: 4 series for [44-45] + 2 series x 29 other industries = 62 series. Cannabis
+retailers [459993] has 96 months (from 2018-10), hence 7,254 - 42 = 7,212 rows.
+
+Observation: the volume series is published in dollars, although its title says
+"index". For 2017-01 its value equals the constant-price value (50,138 million).
+To verify in the cube notes.
+
+### Status codes and missing values
+
+- Codes present: A, B and C only. None of x, F or ".." appears.
+- No empty `VALUE`. No duplicated (`REF_DATE`, `VECTOR`) pair, no negative, no zero value.
+- `SYMBOL` and `TERMINATED` are empty in all rows.
+- Quality codes by year follow the same pattern as table 1: no code before 2020,
+  partial coverage from 2020 to 2022, every value coded from 2023.
+
+### Consistency checks
+
+- Additivity of the constant-price series (Canada, 2026-09): total retail 62,057;
+  sum of the nine 3-digit industries 62,056; gap of 1 (million dollars), caused by
+  rounding. Constant-price industry values can therefore be added and used for
+  real market shares.
+- Constant-price total versus table 1 (nominal, seasonally adjusted, converted to
+  millions), annual averages of the monthly ratio nominal / constant:
+
+| Year | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 (Jan-Sep) |
+|------|------|------|------|------|------|------|------|------|------|----------------|
+| Ratio | 1.000 | 1.019 | 1.032 | 1.033 | 1.065 | 1.146 | 1.144 | 1.150 | 1.170 | 1.201 |
+
+  The ratio equals 1.000 in the base year 2017, as expected. It is an implied price
+  index; the official Fisher price index is compared with it in the notebook (section 5).
+- The table 2 "current prices" series for Canada total, 2017-01 (50,417 million)
+  matches table 1 seasonally adjusted (50,417,235 thousand). The full comparison
+  over all months and industries is in section 5 of the notebook (to verify).
+
+### Open points for table 2 (to verify)
+
+- Cube notes, in particular the note on the Unchained Laspeyres index, and the exact
+  definition of the Fisher series: read `data/bronze/20100067_MetaData.csv`.
+- Section 5 of the notebook: full match with table 1 and comparison with the Fisher
+  price index.
 
 ## Tables 20-10-0056-02 and 20-10-0056-03
 
@@ -201,14 +263,16 @@ Where are e-commerce sales published?
 
 ## Compatibility between tables
 
+Tables 20-10-0056-01 (table 1) and 20-10-0067-01 (table 2).
+
 | Question | Answer |
 |----------|--------|
-| Same time coverage? | to verify |
-| Same geography? | to verify |
-| Same industry classification? | to verify |
-| Same adjustment type? | to verify |
-| Same unit? | to verify |
-| Can they be joined? On which keys? | to verify |
+| Same time coverage? | Yes: 117 months, 2017-01 to 2026-09, identical in both |
+| Same geography? | No: table 2 covers Canada only (1 of 23 geographies). Real analysis is national |
+| Same industry classification? | Yes: the same 30 NAICS codes |
+| Same adjustment type? | Partly: table 2 is seasonally adjusted only; it is compared with the seasonally adjusted series of table 1 |
+| Same unit? | No: table 1 is in thousands of dollars, table 2 in millions of dollars (and an index). Converted in Silver |
+| Can they be joined? On which keys? | Yes, on `dguid` + NAICS code + `ref_date`, after filtering table 1 on total retail sales and seasonally adjusted. Vectors differ and are not shared |
 
 ## Decisions
 
@@ -230,3 +294,16 @@ Where are e-commerce sales published?
 11. Analyses comparing the 6 smaller CMAs with other geographies use only the months
     they have in common (2019-01 to 2026-09).
 12. Quality-code indicators are used only from 2023 onward.
+13. Real (inflation-adjusted) analysis is national (Canada) and seasonally adjusted only,
+    from table 20-10-0067-01. No real series exist by province.
+14. Nominal and real series are never mixed in the same indicator. Real growth uses the
+    seasonally adjusted real series; the matching nominal comparison uses the
+    seasonally adjusted series of table 1.
+15. Table 2 keeps its own grain (month x industry x measure, Canada only) and is not
+    forced into the main sales fact table. The final modelling choice is made in Phase 6.
+16. Both real measures are kept. Intended use, to confirm with the cube notes: the
+    constant-price series (additive) for industry contributions and real market shares;
+    the Fisher chained volume and price indexes (total retail only) for growth and
+    prices of the total.
+17. Silver converts values to a common unit (dollars) using the scalar factor, so that
+    tables 1 and 2 can be compared. The original unit and scalar columns are kept.
