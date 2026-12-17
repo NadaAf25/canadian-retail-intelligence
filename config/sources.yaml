@@ -1,0 +1,19 @@
+﻿# Statistics Canada tables used by the platform.
+# Full-table download URL: <base_url>/<product_id>-<language>.zip
+base_url: "https://www150.statcan.gc.ca/n1/tbl/csv"
+language: eng
+
+sources:
+  retail_sales:
+    table_id: "20-10-0056-01"
+    product_id: "20100056"
+    title: "Monthly retail trade sales by province and territory"
+    expected_columns: 17
+    min_rows: 81648        # a table should never shrink between releases
+
+  retail_price_volume:
+    table_id: "20-10-0067-01"
+    product_id: "20100067"
+    title: "Monthly retail sales, price and volume, seasonally adjusted"
+    expected_columns: 16
+    min_rows: 7212
