@@ -94,7 +94,7 @@ verified). Their history starts 24 months later than the other geographies.
 | x | 9,148 | Confidential (value empty) |
 | .. | 592 | Not available for a specific reference period (value empty) |
 
-Legend also contains `p` (provisional), `r` (revised), `t` (terminated), `<LDD`, `0s`
+Legend also contains `p` (provisional), `r` (revised), `t` (terminated), `<LOD`, `0s`
 and `...`; these codes do not appear in this file.
 
 Quality codes by year:
@@ -179,7 +179,9 @@ Industry-level analysis for the three territories is therefore mostly unavailabl
 | Item | Value |
 |------|-------|
 | Title | Monthly retail sales, price, and volume, seasonally adjusted (x 1,000,000) |
-| Product ID | 20100067 |
+| Product ID | 20100067 (replaces table 20-10-0078, cube note 1) |
+| Cube status | Active (current) |
+| Survey | Retail Trade Survey (Monthly), survey code 2406 |
 | Frequency | Monthly |
 | First period | 2017-01 |
 | Last period | 2026-09 |
@@ -212,10 +214,36 @@ Industry-level analysis for the three territories is therefore mostly unavailabl
 Check: 4 series for [44-45] + 2 series x 29 other industries = 62 series. Cannabis
 retailers [459993] has 96 months (from 2018-10), hence 7,254 - 42 = 7,212 rows.
 
-Observation: the volume series is published in dollars, although its title says
-"index". For 2017-01 its value equals the constant-price value (50,138 million).
-To verify in the cube notes.
+Observations:
 
+- The volume series is published in dollars, although its title says "index". For
+  2017-01 its value equals the constant-price value (50,138 million).
+- The price index has unit "Index" but still carries the scalar factor "millions"
+  (example: 100.6 in 2017-01). The scalar factor must therefore be applied to
+  dollar series only, never to the index.
+- Cube notes (verified in `20100067_MetaData.csv`): note 2 says only "Compiled using
+  Laspeyres index formula" and is attached to the constant-price member. The two
+  Fisher members have no note and no definition: they are described by their titles
+  only.
+
+### Cube notes and hierarchy (verified in the cube metadata)
+
+- Cube note 1: the table replaces 20-10-0078. No correction is listed for the cube.
+- Member note 3 (cannabis retailers [459993]): before January 2020 the data for this
+  industry are presented in an unadjusted form, because the seasonal pattern was still
+  developing. Same note as in table 1, so real series for cannabis before 2020 are
+  not seasonally adjusted either.
+- Member note 4 (459A and 459B): the code is an aggregation of NAICS industries defined
+  by the Monthly Retail Trade Survey, not a standard NAICS code.
+- Industry hierarchy (parent links): 44-45 is the root; the nine 3-digit industries
+  (441, 444, 445, 449, 455, 456, 457, 458, 459) are its children; 4-digit and 5-digit
+  industries follow the NAICS nesting. 459A and 459B are children of 459, and cannabis
+  retailers [459993] is a child of 459B. Hierarchy depth: 44-45 = 1, 441 = 2, 4411 = 3,
+  44111 = 4, 459A and 459B = 3, 459993 = 4.
+- Coordinate of table 2: geography id, industry id, measure id (1 current prices,
+  2 Fisher volume index, 3 Fisher price index, 4 constant prices). Example: `1.1.4` is
+  Canada, total retail, constant prices.
+- Symbol legend: same as table 1 (A to F, x, "..", "...", p, r, t, 0s, <LOD).
 ### Status codes and missing values
 
 - Codes present: A, B and C only. None of x, F or ".." appears.
@@ -238,17 +266,41 @@ To verify in the cube notes.
 | Ratio | 1.000 | 1.019 | 1.032 | 1.033 | 1.065 | 1.146 | 1.144 | 1.150 | 1.170 | 1.201 |
 
   The ratio equals 1.000 in the base year 2017, as expected. It is an implied price
-  index; the official Fisher price index is compared with it in the notebook (section 5).
-- The table 2 "current prices" series for Canada total, 2017-01 (50,417 million)
-  matches table 1 seasonally adjusted (50,417,235 thousand). The full comparison
-  over all months and industries is in section 5 of the notebook (to verify).
+  index (nominal divided by a fixed-base volume).
+- Table 2 "current prices" versus table 1 (Canada, seasonally adjusted, total retail
+  sales, converted to millions): 3,489 matching (month, industry) pairs, none missing
+  on either side. The largest absolute difference is 0.5 million dollars, which is
+  rounding (table 2 is rounded to millions). The table 2 current-price series is
+  therefore a rounded copy of the table 1 seasonally adjusted series.
+- Implied price index versus the official Fisher price index (2017 = 100), annual
+  averages:
 
-### Open points for table 2 (to verify)
+| Year | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 (Jan-Sep) |
+|------|------|------|------|------|------|------|------|------|------|----------------|
+| Implied (nominal / constant) | 100.0 | 101.9 | 103.2 | 103.3 | 106.5 | 114.6 | 114.4 | 115.0 | 117.0 | 120.1 |
+| Fisher price index | 100.0 | 102.0 | 103.2 | 103.4 | 106.7 | 115.1 | 115.1 | 115.9 | 118.0 | 121.3 |
 
-- Cube notes, in particular the note on the Unchained Laspeyres index, and the exact
-  definition of the Fisher series: read `data/bronze/20100067_MetaData.csv`.
-- Section 5 of the notebook: full match with table 1 and comparison with the Fisher
-  price index.
+  The two indexes agree in 2017 to 2021 and drift apart slowly afterwards (1.2 points
+  in 2026). The Fisher index is slightly higher, which is consistent with how the two
+  index formulas relate (an implied index of this type usually sits below a Fisher index).
+- Real growth of total retail, annual change of the yearly average (%), constant-price
+  Laspeyres series versus Fisher chained volume:
+
+| Year | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 (Jan-Sep average) |
+|------|------|------|------|------|------|------|------|------|------------------------|
+| Laspeyres | 1.79 | 0.66 | -1.09 | 8.61 | 0.69 | 2.04 | 2.19 | 1.89 | 1.79 |
+| Fisher | 1.75 | 0.67 | -1.19 | 8.61 | 0.34 | 1.94 | 1.97 | 1.84 | 1.66 |
+
+  Laspeyres growth is higher than Fisher growth in 7 of 9 years (equal in 2021, 0.01
+  point lower in 2019). From 2017 to the 2026 average the cumulative real growth is
+  +19.9% (Laspeyres) versus +18.7% (Fisher). The choice of measure matters for the
+  growth of the total (see decisions 16 and 18).
+
+### Open points for table 2
+
+- The Fisher series have no definition in the cube notes. Their method is only known
+  from their titles. If needed, check the methodology of survey 2406 on the Statistics
+  Canada website.
 
 ## Tables 20-10-0056-02 and 20-10-0056-03
 
@@ -285,7 +337,8 @@ Tables 20-10-0056-01 (table 1) and 20-10-0067-01 (table 2).
    checked again at every new download.
 6. E-commerce analysis is national only (Canada, total retail), as the data show.
 7. Seasonal adjustment limits month-over-month growth as described above.
-8. Cannabis retailers are not used in seasonally adjusted comparisons before January 2020.
+8. Cannabis retailers are not used in seasonally adjusted comparisons, nominal or real,
+    before January 2020 (cube note 3, tables 1 and 2).
 9. Industry-level analysis of Nunavut, the Northwest Territories and Yukon is not
    reliable (most values are confidential or unavailable); territories are analysed at
    total retail level.
@@ -301,9 +354,20 @@ Tables 20-10-0056-01 (table 1) and 20-10-0067-01 (table 2).
     seasonally adjusted series of table 1.
 15. Table 2 keeps its own grain (month x industry x measure, Canada only) and is not
     forced into the main sales fact table. The final modelling choice is made in Phase 6.
-16. Both real measures are kept. Intended use, to confirm with the cube notes: the
-    constant-price series (additive) for industry contributions and real market shares;
-    the Fisher chained volume and price indexes (total retail only) for growth and
-    prices of the total.
+16. Both real measures are kept in Bronze and Silver. The constant-price Laspeyres
+    series (additive) is used for industry contributions and real market shares. The
+    Fisher chained volume and price indexes (total retail only) are used for the real
+    growth and the price level of the total.
 17. Silver converts values to a common unit (dollars) using the scalar factor, so that
     tables 1 and 2 can be compared. The original unit and scalar columns are kept.
+18. Real growth of total retail uses the Fisher chained volume series, not the fixed-base
+    Laspeyres series. The Fisher series updates its weights and the data show the
+    Laspeyres series growing slightly faster in most years (+1.2 points cumulative by 2026).
+    This choice rests on index-number properties; the cube notes give no guidance.
+    Industry-level real growth can only use the Laspeyres series, which is stated
+    wherever it is shown.
+19. Silver applies the scalar factor only to rows whose unit is Dollars. The Fisher price
+    index (unit Index) carries a scalar factor but is not scaled.
+20. The table 2 current-price series is not loaded as a source of nominal sales. Nominal
+    sales come from table 1 (thousands, not rounded). The table 2 series is kept as a
+    reconciliation test: the absolute difference with table 1 must not exceed 0.5 million.
