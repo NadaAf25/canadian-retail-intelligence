@@ -14,6 +14,7 @@ from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+import requests
 
 from src.ingestion import pipeline
 from src.ingestion.pipeline import (
@@ -23,7 +24,7 @@ from src.ingestion.pipeline import (
     parse_http_date,
     run_pipeline,
 )
-from src.ingestion.statcan_client import Source, new_session
+from src.ingestion.statcan_client import Source, download_file, new_session
 from src.ingestion.validation import ValidationError, validate_csv
 
 COLUMNS = 5
@@ -32,15 +33,32 @@ LAST_MODIFIED_2 = "Fri, 20 Nov 2026 13:31:00 GMT"
 
 
 class FakeStatCan:
-    """A tiny HTTP server that serves zip files and counts the downloads."""
+    """A tiny HTTP server that serves zip files and counts the requests.
+
+    Besides serving files, it can simulate trouble: answer with an error status
+    a few times in a row, or cut the connection in the middle of a download.
+    """
 
     def __init__(self) -> None:
         self.files: dict[str, tuple[bytes, str]] = {}
-        self.gets: Counter[str] = Counter()
+        self.gets: Counter[str] = Counter()  # downloads served, complete or cut
+        self.attempts: Counter[str] = Counter()  # every GET request, errors included
+        self.failures: dict[str, list[int]] = {}  # path -> [status, requests left to fail]
+        self.truncations: dict[str, int] = {}  # path -> downloads left to cut
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def _respond(self, head: bool) -> None:
+                if not head:
+                    outer.attempts[self.path] += 1
+                    failure = outer.failures.get(self.path)
+                    if failure and failure[1] != 0:
+                        if failure[1] > 0:
+                            failure[1] -= 1
+                        self.send_response(failure[0])
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
                 item = outer.files.get(self.path)
                 if item is None:
                     self.send_response(404)
@@ -48,14 +66,25 @@ class FakeStatCan:
                     self.end_headers()
                     return
                 content, last_modified = item
+                cut = False
                 if not head:
                     outer.gets[self.path] += 1
+                    left = outer.truncations.get(self.path, 0)
+                    if left != 0:
+                        cut = True
+                        if left > 0:
+                            outer.truncations[self.path] = left - 1
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(content)))
                 self.send_header("Last-Modified", last_modified)
+                if cut:
+                    self.send_header("Connection", "close")
                 self.end_headers()
                 if not head:
-                    self.wfile.write(content)
+                    self.wfile.write(content[: len(content) // 2] if cut else content)
+                    if cut:
+                        self.wfile.flush()
+                        self.close_connection = True
 
             def do_HEAD(self) -> None:
                 self._respond(head=True)
@@ -76,6 +105,14 @@ class FakeStatCan:
 
     def publish(self, product_id: str, content: bytes, last_modified: str) -> None:
         self.files[f"/{product_id}-eng.zip"] = (content, last_modified)
+
+    def fail(self, product_id: str, status: int, times: int) -> None:
+        """Answer the next `times` downloads with an error status (-1: forever)."""
+        self.failures[f"/{product_id}-eng.zip"] = [status, times]
+
+    def cut(self, product_id: str, times: int) -> None:
+        """Cut the connection in the middle of the next `times` downloads (-1: forever)."""
+        self.truncations[f"/{product_id}-eng.zip"] = times
 
     def close(self) -> None:
         self.httpd.shutdown()
@@ -283,6 +320,163 @@ def test_missing_table_does_not_stop_the_others(server, env):
     assert "404" in results[0].message
     assert [r["status"] for r in read_audit(env)] == ["failed", "downloaded"]
     assert len({r["run_id"] for r in read_audit(env)}) == 1
+
+
+# --- download client: retries and integrity checks -------------------------------
+
+
+def url_of(server: FakeStatCan, product_id: str = "20100056") -> str:
+    return f"{server.base_url}/{product_id}-eng.zip"
+
+
+def corrupted_zip() -> bytes:
+    """A zip of the right shape whose content no longer matches its checksum."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("data.csv", "hello world, this is some data")
+    raw = bytearray(buffer.getvalue())
+    raw[raw.index(b"hello world")] ^= 0xFF
+    return bytes(raw)
+
+
+def test_client_retries_after_server_errors_then_succeeds(server, tmp_path):
+    content = make_zip("20100056")
+    server.publish("20100056", content, LAST_MODIFIED_1)
+    server.fail("20100056", status=503, times=2)
+    dest = tmp_path / "out" / "file.zip"
+
+    with new_session() as session:
+        download_file(url_of(server), dest, session, expected_size=len(content), retries=3, backoff=0)
+
+    assert dest.read_bytes() == content
+    assert server.attempts["/20100056-eng.zip"] == 3
+    assert not dest.with_name("file.zip.part").exists()
+
+
+def test_client_gives_up_after_the_last_retry(server, tmp_path):
+    server.publish("20100056", make_zip("20100056"), LAST_MODIFIED_1)
+    server.fail("20100056", status=503, times=-1)
+    dest = tmp_path / "file.zip"
+
+    with new_session() as session, pytest.raises(requests.HTTPError):
+        download_file(url_of(server), dest, session, retries=2, backoff=0)
+
+    assert server.attempts["/20100056-eng.zip"] == 2
+    assert not dest.exists()
+    assert not dest.with_name("file.zip.part").exists()
+
+
+def test_client_does_not_retry_a_missing_file(server, tmp_path):
+    with new_session() as session, pytest.raises(requests.HTTPError):
+        download_file(url_of(server), tmp_path / "file.zip", session, retries=3, backoff=0)
+
+    assert server.attempts["/20100056-eng.zip"] == 1
+
+
+def test_client_retries_a_download_cut_in_the_middle(server, tmp_path):
+    content = make_zip("20100056")
+    server.publish("20100056", content, LAST_MODIFIED_1)
+    server.cut("20100056", times=1)
+    dest = tmp_path / "file.zip"
+
+    with new_session() as session:
+        download_file(url_of(server), dest, session, expected_size=len(content), retries=3, backoff=0)
+
+    assert dest.read_bytes() == content
+    assert server.attempts["/20100056-eng.zip"] == 2
+    assert not dest.with_name("file.zip.part").exists()
+
+
+def test_client_never_keeps_a_file_that_is_always_cut(server, tmp_path):
+    content = make_zip("20100056")
+    server.publish("20100056", content, LAST_MODIFIED_1)
+    server.cut("20100056", times=-1)
+    dest = tmp_path / "file.zip"
+
+    with new_session() as session, pytest.raises((requests.RequestException, OSError)):
+        download_file(url_of(server), dest, session, expected_size=len(content), retries=2, backoff=0)
+
+    assert not dest.exists()
+    assert not dest.with_name("file.zip.part").exists()
+
+
+def test_client_rejects_and_retries_a_corrupted_zip(server, tmp_path):
+    content = corrupted_zip()
+    server.publish("20100056", content, LAST_MODIFIED_1)
+    dest = tmp_path / "file.zip"
+
+    with new_session() as session, pytest.raises(zipfile.BadZipFile):
+        download_file(url_of(server), dest, session, expected_size=len(content), retries=2, backoff=0)
+
+    assert server.attempts["/20100056-eng.zip"] == 2
+    assert not dest.exists()
+
+
+def test_client_replaces_a_stale_part_file_left_by_a_crash(server, tmp_path):
+    content = make_zip("20100056")
+    server.publish("20100056", content, LAST_MODIFIED_1)
+    dest = tmp_path / "file.zip"
+    stale = dest.with_name("file.zip.part")
+    stale.write_bytes(b"half a file from a previous crash")
+
+    with new_session() as session:
+        download_file(url_of(server), dest, session, expected_size=len(content), retries=1, backoff=0)
+
+    assert dest.read_bytes() == content
+    assert not stale.exists()
+
+
+# --- recovery after an interruption ---------------------------------------------
+
+
+def test_run_stopped_before_the_manifest_update_recovers(server, env):
+    server.publish("20100056", make_zip("20100056"), LAST_MODIFIED_1)
+    source = make_source(server)
+    (first,) = run([source], env)
+    (env["bronze_dir"] / "manifest.json").unlink()  # a crash right after the files were stored
+
+    (second,) = run([source], env)
+
+    assert second.status == "downloaded"
+    assert second.version_id == first.version_id
+    assert version_dirs(env) == [first.version_id]
+    assert read_manifest(env)["sources"]["20100056"]["version_id"] == first.version_id
+
+
+def test_leftovers_of_a_crashed_run_are_cleaned_up(server, env):
+    leftover = env["bronze_dir"] / "_staging" / "20100056"
+    leftover.mkdir(parents=True)
+    (leftover / "20100056-eng.zip.part").write_bytes(b"half a file")
+    (leftover / "20100056.csv").write_text("garbage", encoding="utf-8")
+    server.publish("20100056", make_zip("20100056"), LAST_MODIFIED_1)
+
+    (result,) = run([make_source(server)], env)
+
+    assert result.status == "downloaded"
+    assert not leftover.exists()
+    assert version_dirs(env) == [result.version_id]
+
+
+def test_interrupted_download_keeps_earlier_progress_and_next_run_completes(server, env):
+    server.publish("20100056", make_zip("20100056"), LAST_MODIFIED_1)
+    server.publish("20100067", make_zip("20100067"), LAST_MODIFIED_1)
+    server.cut("20100067", times=-1)
+    sources = [
+        make_source(server),
+        make_source(server, name="price", product_id="20100067", table_id="20-10-0067-01"),
+    ]
+
+    results = run(sources, env)
+
+    assert [r.status for r in results] == ["downloaded", "failed"]
+    assert set(read_manifest(env)["sources"]) == {"20100056"}
+    assert version_dirs(env, "20100067") == []
+
+    server.truncations.clear()  # the connection works again
+    results = run(sources, env)
+
+    assert [r.status for r in results] == ["skipped_unchanged", "downloaded"]
+    assert set(read_manifest(env)["sources"]) == {"20100056", "20100067"}
 
 
 # --- command line ---------------------------------------------------------------
