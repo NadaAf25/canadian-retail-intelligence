@@ -2,7 +2,7 @@
 
 End-to-end data platform on Statistics Canada retail data: ingestion, warehouse, dbt, forecasting and Power BI.
 
-> **Status:** in progress. Phases 1 to 3 are complete (business understanding, data discovery and development environment). Next: Phase 4, data ingestion pipeline.
+> **Status:** in progress. Phases 1 to 4 are complete (business understanding, data discovery, development environment and data ingestion pipeline). Next: Phase 5, Bronze to Silver to Gold.
 
 ## Overview
 
@@ -19,6 +19,31 @@ The whole project runs locally with free tools only: no paid data, cloud service
 
 Both tables were profiled and checked against each other in Phase 2. See the
 [source assessment](docs/data_dictionary/source_assessment.md) for the findings.
+
+## Getting Started
+
+Requirements: Python 3.12, and PostgreSQL 18 for the warehouse phases.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+python -m src.ingestion.pipeline        # download and version both tables into data/bronze
+python -m src.ingestion.pipeline --full-refresh   # download again even if unchanged
+python -m pytest -q                     # run the tests
+```
+
+Database settings go in a `.env` file copied from `.env.example` (never committed).
+
+## Ingestion Pipeline
+
+The pipeline downloads the two tables from Statistics Canada, checks that each file
+has the expected structure, and stores every accepted download in its own versioned
+folder under `data/bronze/`, with a manifest and an audit log. A table whose server
+file is unchanged is skipped. Retries, integrity checks and recovery after an
+interruption are covered by automated tests that run against a fake local server.
+See the [technical architecture](docs/architecture/architecture.md).
 
 ## Tech Stack
 
@@ -41,8 +66,8 @@ Both tables were profiled and checked against each other in Phase 2. See the
 | 1 | Project setup and business understanding | Done |
 | 2 | Data discovery and source analysis | Done |
 | 3 | Development environment | Done |
-| 4 | Data ingestion pipeline | Next |
-| 5 | Data lake and transformation (Bronze / Silver / Gold) | Planned |
+| 4 | Data ingestion pipeline | Done |
+| 5 | Data lake and transformation (Bronze / Silver / Gold) | Next |
 | 6 | Data warehouse and dimensional modeling | Planned |
 | 7 | dbt transformation layer | Planned |
 | 8 | Exploratory data analysis and business analytics | Planned |

@@ -16,10 +16,10 @@ flowchart LR
 
     ING["Ingestion (Python)<br/>download, validate, log"]
 
-    subgraph LAKE["Data lake (Parquet)"]
-        B["Bronze<br/>raw files, untouched"]
-        S["Silver<br/>typed and cleaned,<br/>status codes kept"]
-        G["Gold<br/>analytics-ready tables"]
+    subgraph LAKE["Data lake"]
+        B["Bronze<br/>original files, versioned,<br/>untouched"]
+        S["Silver (Parquet)<br/>typed and cleaned,<br/>status codes kept"]
+        G["Gold (Parquet)<br/>analytics-ready tables"]
     end
 
     subgraph DWH["PostgreSQL warehouse (star schema)"]
@@ -59,8 +59,8 @@ flowchart LR
 | Layer | Content | Technology | Phase |
 |-------|---------|------------|-------|
 | Sources | Two Statistics Canada tables, downloaded as full-table CSV files in English, with their cube metadata | Statistics Canada Web Data Service | 4 |
-| Ingestion | Download, integrity checks, retries, logs, download date, no duplicate downloads | Python | 4 |
-| Bronze | Files exactly as downloaded, with extraction date. No change, including empty values and status codes | Parquet and original CSV | 5 |
+| Ingestion | Incremental download (a table is skipped when the server file is unchanged), full-refresh option, retries, integrity and structure checks, versioned storage, manifest and audit log | Python | 4 |
+| Bronze | Files exactly as downloaded (zip, CSV and metadata), one folder per version, never overwritten. No change, including empty values and status codes | Original zip and CSV files | 4 |
 | Silver | Typed columns, English names, `naics_code` extracted, `value` null when the status is x, F or "..", scalar factor applied to dollar series only, `symbol` and `terminated` dropped | Python, Pandas, Parquet | 5 |
 | Gold | Tables shaped for the warehouse: dimensions and the two fact tables | Python, Parquet | 5 |
 | Warehouse | Star schema with keys and constraints, loaded from Gold | PostgreSQL | 6 |
@@ -82,6 +82,36 @@ The two fact tables are not merged because their grain differs: table 2 has one
 geography and is seasonally adjusted only. They share `dim_date`, `dim_industry`,
 `dim_geography` and `dim_data_quality`.
 
+## Bronze layout and ingestion
+
+The ingestion pipeline (`python -m src.ingestion.pipeline`) stores each accepted
+download in its own folder and records what happened:
+
+```
+data/bronze/
+├── manifest.json                    latest accepted version of each table
+├── 20100056/
+│   └── 2026-11-20_86f2fe83/         release date + short hash of the zip
+│       ├── 20100056-eng.zip         the original download
+│       ├── 20100056.csv             extracted data
+│       ├── 20100056_MetaData.csv    extracted cube metadata
+│       └── meta.json                size, hash, rows, periods, download date
+└── 20100067/
+    └── 2026-11-20_3ac7df15/
+logs/
+└── audit_log.jsonl                  one line per table and per run
+```
+
+- A table is downloaded only when the server's last-modified date or size differs
+  from the accepted version. `--full-refresh` downloads everything again.
+- A download must pass the checks of `src/ingestion/validation.py` (column count,
+  English header, rows of constant width, minimum row count, valid periods, latest
+  period never going backwards). A file that fails never replaces the last accepted
+  version, and one failing table does not stop the others.
+- Identical content always maps to the same version folder, so a repeated run never
+  creates duplicates.
+- Silver reads the latest version through `manifest.json`, never a hard-coded path.
+
 ## Design decisions
 
 | Decision | Reason | Evidence |
@@ -93,6 +123,8 @@ geography and is seasonally adjusted only. They share `dim_date`, `dim_industry`
 | Apply the scalar factor to dollar series only | The Fisher price index has a scalar factor but is an index | Source assessment, decision 19 |
 | Real analysis is national and seasonally adjusted | Table 2 covers Canada only | Source assessment, decision 13 |
 | E-commerce is national and total retail only | It exists for no other geography or industry | Source assessment, decision 6 |
+| Version Bronze by release date and content hash | Any past download can be audited or reloaded, and a repeated run is harmless | `tests/unit/test_ingestion_pipeline.py` |
+| A rejected download never replaces the accepted version | A broken file must not reach Silver | `tests/unit/test_ingestion_pipeline.py` |
 
 ## A note on scale
 
