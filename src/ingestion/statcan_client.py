@@ -1,4 +1,4 @@
-﻿"""Download full-table CSV files from Statistics Canada.
+"""Download full-table CSV files from Statistics Canada.
 
 Reads the table definitions from config/sources.yaml, asks the server for the
 file's size and last-modified date, then downloads the zip with retries and
@@ -137,29 +137,3 @@ def download_file(
             time.sleep(wait)
 
     raise RuntimeError("unreachable")
-
-
-def main() -> None:
-    """Smoke test: show what the server offers and download each zip to a scratch folder."""
-    log_dir = PROJECT_ROOT / "logs"
-    log_dir.mkdir(exist_ok=True)
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.StreamHandler(), logging.FileHandler(log_dir / "ingestion.log", encoding="utf-8")],
-    )
-
-    out_dir = PROJECT_ROOT / "data" / "bronze" / "_downloads"
-    with new_session() as session:
-        for source in load_sources():
-            info = get_remote_info(source.url, session)
-            logger.info(
-                "%s: %s bytes, last modified %s", source.table_id, info.size, info.last_modified
-            )
-            dest = out_dir / f"{source.product_id}.zip"
-            download_file(source.url, dest, session, expected_size=info.size)
-            logger.info("Saved %s (%d bytes)", dest.name, dest.stat().st_size)
-
-
-if __name__ == "__main__":
-    main()
