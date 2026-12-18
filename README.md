@@ -2,7 +2,7 @@
 
 End-to-end data platform on Statistics Canada retail data: ingestion, warehouse, dbt, forecasting and Power BI.
 
-> **Status:** in progress. Phases 1 to 5 are complete (business understanding, data discovery, development environment, data ingestion pipeline, and the Bronze / Silver / Gold data lake). Next: Phase 6, data warehouse and dimensional modeling.
+> **Status:** in progress. Phases 1 to 6 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake and the PostgreSQL star-schema warehouse). Next: Phase 7, the dbt transformation layer.
 
 ## Overview
 
@@ -22,7 +22,7 @@ Both tables were profiled and checked against each other in Phase 2. See the
 
 ## Getting Started
 
-Requirements: Python 3.12, and PostgreSQL 18 for the warehouse phases.
+Requirements: Python 3.12, and PostgreSQL 18 for the warehouse.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -33,10 +33,14 @@ python -m src.ingestion.pipeline        # download and version both tables into 
 python -m src.ingestion.pipeline --full-refresh   # download again even if unchanged
 python -m src.transformations.silver    # Bronze -> Silver (typed, validated Parquet)
 python -m src.transformations.gold      # Silver -> Gold (analysis-ready tables)
+python -m src.warehouse.load --rebuild  # Gold -> PostgreSQL star schema (first run)
+python -m src.warehouse.load            # reload without recreating the schema
 python -m pytest -q                     # run the tests
 ```
 
-Database settings go in a `.env` file copied from `.env.example` (never committed).
+Database settings go in a `.env` file copied from `.env.example` (never committed). The
+database and its user must exist before the warehouse step; the tests that need
+PostgreSQL are skipped when the database is not reachable.
 
 ## Data Lake
 
@@ -49,6 +53,34 @@ Data flows through three layers stored as files under `data/` (not versioned in 
 | Gold | Analysis-ready tables: `sales_monthly` (with geography, NAICS hierarchy and growth rates), `province_share`, `industry_share`, `ecommerce` and `price_volume`. | `src.transformations.gold` |
 
 Gold avoids double counting: nothing is summed across adjustments, geography levels or NAICS levels, growth is empty (never zero) when a value is missing, and shares carry a coverage indicator. Each layer writes a quality report. On the current data, the nine top-level industries add up to 100.0 % of Canadian retail sales in all 117 months, and the 13 provinces and territories cover 100.0 % of Canada.
+
+## Data Warehouse
+
+Gold is loaded into a PostgreSQL star schema (`warehouse`) by `src.warehouse.load`. The SQL
+lives in `sql/warehouse/`.
+
+| Table | Grain | Rows |
+|-------|-------|------|
+| `dim_date` | one month | 117 |
+| `dim_geography` | one geography (country, province or metropolitan area) | 23 |
+| `dim_industry` | one NAICS code, with its parent | 30 |
+| `dim_measure` | one sales type and adjustment | 4 |
+| `fact_retail_sales` | month x geography x industry x measure | 81,648 |
+| `fact_price_volume` | month x industry (Canada, seasonally adjusted) | 3,489 |
+| `etl_load_log` | one line per table and per load | |
+
+Design choices:
+
+- **E-commerce is a measure, not a separate fact table.** It sits in table 20-10-0056-01
+  next to total sales, so it is a member of `dim_measure`.
+- **The two fact tables are never joined**, because their grain differs.
+- **One transaction per load.** The tables are emptied and refilled, then checked (row
+  counts and the total of `value_dollars`). Any failure rolls everything back, so running
+  the load twice gives the same result.
+- **Suppressed values stay as NULL** with their status code and `is_available = false`: 10,560
+  rows in total, all in total retail sales, unadjusted.
+- **Shares are not loaded.** dbt recomputes them in SQL in Phase 7 and the result is
+  compared with the Gold Parquet files.
 
 ## Tech Stack
 
@@ -73,8 +105,8 @@ Gold avoids double counting: nothing is summed across adjustments, geography lev
 | 3 | Development environment | Done |
 | 4 | Data ingestion pipeline | Done |
 | 5 | Data lake and transformation (Bronze / Silver / Gold) | Done |
-| 6 | Data warehouse and dimensional modeling | Next |
-| 7 | dbt transformation layer | Planned |
+| 6 | Data warehouse and dimensional modeling | Done |
+| 7 | dbt transformation layer | Next |
 | 8 | Exploratory data analysis and business analytics | Planned |
 | 9 | Advanced analytics and forecasting | Planned |
 | 10 | Power BI dashboard | Planned |
@@ -98,13 +130,13 @@ canadian-retail-intelligence/
 ├── config/        # Pipeline and source configuration
 ├── data/          # Bronze / Silver / Gold layers (not versioned)
 ├── docs/          # Business and technical documentation
-├── src/           # Python source code (ingestion, transformations)
-├── sql/           # Warehouse and analysis queries
+├── src/           # Python source code (ingestion, transformations, warehouse)
+├── sql/           # Warehouse schema and analysis queries
 ├── dbt/           # dbt project
 ├── airflow/       # Airflow DAGs
 ├── notebooks/     # Exploration and analysis notebooks
 ├── powerbi/       # Dashboard and screenshots
-└── tests/         # Unit, integration and data quality tests
+└── tests/         # Unit and integration tests
 ```
 
 Folders are added as each phase is delivered.
