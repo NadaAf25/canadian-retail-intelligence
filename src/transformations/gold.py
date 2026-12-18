@@ -26,8 +26,12 @@ Rules:
 - Shares carry a coverage indicator because suppressed values (status x, F, ..)
   mean the parts do not always add up to the whole.
 
-Table 20-10-0067-01 (price and volume) keeps its own granularity and is not built
-here.
+- price_volume:    table 20-10-0067-01 (Canada, seasonally adjusted), built from the
+                   Silver retail_price_volume table when it exists. It keeps its own
+                   granularity and is never joined to sales_monthly. Constant-price
+                   sales (Laspeyres, 2017 prices) are the only additive real series,
+                   so they drive real shares and real growth by industry. The Fisher
+                   volume and price series exist for total retail trade only.
 """
 from __future__ import annotations
 
@@ -175,19 +179,19 @@ def _as_float(series: pd.Series) -> np.ndarray:
     return series.to_numpy(dtype="float64", na_value=np.nan)
 
 
-def _growth(df: pd.DataFrame, months: int) -> pd.Series:
+def _growth(df: pd.DataFrame, months: int, value_col: str = "value_dollars") -> pd.Series:
     """Growth (%) of each row versus the same series `months` calendar months earlier.
 
     Empty when the current or the earlier value is missing, or when the earlier
     value is not positive.
     """
-    lag = df[["vector", "ref_date", "value_dollars"]].copy()
+    lag = df[["vector", "ref_date", value_col]].copy()
     lag["ref_date"] = lag["ref_date"] + pd.DateOffset(months=months)
-    lag = lag.rename(columns={"value_dollars": "previous"})
-    merged = df[["vector", "ref_date", "value_dollars"]].merge(
+    lag = lag.rename(columns={value_col: "previous"})
+    merged = df[["vector", "ref_date", value_col]].merge(
         lag, on=["vector", "ref_date"], how="left", validate="one_to_one"
     )
-    current = _as_float(merged["value_dollars"])
+    current = _as_float(merged[value_col])
     previous = _as_float(merged["previous"])
     with np.errstate(divide="ignore", invalid="ignore"):
         growth = (current / previous - 1.0) * 100.0
@@ -320,6 +324,110 @@ def build_ecommerce(sales: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
+# Price and volume (table 20-10-0067-01)
+# ---------------------------------------------------------------------------
+
+PV_COLUMNS = {
+    "current": "current_dollars",
+    "real": "real_dollars",
+    "fisher_volume": "fisher_volume_dollars",
+    "fisher_price": "fisher_price_index",
+}
+REQUIRED_PV_COLUMNS = [
+    "ref_date", "geo", "naics_code", "naics_name", "sales_price_and_volume",
+    "vector", "value", "value_dollars", "source_version_id",
+]
+# Cannabis values are not seasonally adjusted before 2020 (cube note).
+CANNABIS = "459993"
+CANNABIS_FIRST_ADJUSTED = pd.Timestamp("2020-01-01")
+
+
+def pv_measure(name: str) -> str:
+    """Map a 'Sales, price and volume' member to a short key."""
+    lowered = name.lower()
+    if "current prices" in lowered:
+        return "current"
+    if "constant prices" in lowered:
+        return "real"
+    if "volume index" in lowered:
+        return "fisher_volume"
+    if "price index" in lowered:
+        return "fisher_price"
+    raise GoldError(f"unknown price and volume measure: {name!r}")
+
+
+def build_price_volume(silver_pv: pd.DataFrame) -> pd.DataFrame:
+    missing = [c for c in REQUIRED_PV_COLUMNS if c not in silver_pv.columns]
+    if missing:
+        raise GoldError(f"Silver price and volume table is missing columns: {missing}")
+
+    df = silver_pv.copy()
+    other_geos = sorted(df.loc[df["geo"] != COUNTRY, "geo"].unique().tolist())
+    if other_geos:
+        raise GoldError(f"price and volume is expected for Canada only, found: {other_geos}")
+    if df.duplicated(["ref_date", "vector"]).any():
+        raise GoldError("duplicated (ref_date, vector) in Silver price and volume")
+
+    df["measure"] = df["sales_price_and_volume"].map(pv_measure)
+    if df.duplicated(["ref_date", "naics_code", "measure"]).any():
+        raise GoldError("duplicated (ref_date, naics_code, measure) in price and volume")
+    df["naics_level"] = df["naics_code"].map(naics_level).astype("int64")
+
+    # Dollar series use value_dollars (scalar factor applied); the price index keeps value.
+    is_index = (df["measure"] == "fisher_price").to_numpy()
+    df["amount"] = np.where(is_index, _as_float(df["value"]), _as_float(df["value_dollars"]))
+
+    df = df.sort_values(["vector", "ref_date"]).reset_index(drop=True)
+    df["mom"] = _growth(df, 1, "amount")
+    df["yoy"] = _growth(df, 12, "amount")
+
+    keys = ["ref_date", "naics_code"]
+    wide = df.pivot(index=keys, columns="measure", values="amount")
+    wide = wide.reindex(columns=list(PV_COLUMNS)).rename(columns=PV_COLUMNS)
+    wide.columns.name = None
+    wide = wide.reset_index()
+
+    for measure in ("real", "fisher_volume"):
+        growth = df[df["measure"] == measure][keys + ["mom", "yoy"]].rename(
+            columns={"mom": f"{measure}_mom_growth_pct", "yoy": f"{measure}_yoy_growth_pct"}
+        )
+        wide = wide.merge(growth, on=keys, how="left")
+
+    meta = df[["naics_code", "naics_name"]].drop_duplicates("naics_code")
+    wide = wide.merge(meta, on="naics_code", how="left")
+    wide["naics_level"] = wide["naics_code"].map(naics_level).astype("int64")
+    wide["parent_naics_code"] = wide["naics_code"].map(naics_parent)
+
+    wide["implied_price_index"] = _pct(wide["current_dollars"], wide["real_dollars"])
+
+    total_real = wide[wide["naics_code"] == TOTAL_RETAIL][["ref_date", "real_dollars"]].rename(
+        columns={"real_dollars": "total_real_dollars"}
+    )
+    parent_real = wide[["ref_date", "naics_code", "real_dollars"]].rename(
+        columns={"naics_code": "parent_naics_code", "real_dollars": "parent_real_dollars"}
+    )
+    wide = wide.merge(total_real, on="ref_date", how="left")
+    wide = wide.merge(parent_real, on=["ref_date", "parent_naics_code"], how="left")
+    in_hierarchy = wide["naics_level"] > 0
+    wide["real_share_of_total_pct"] = _pct(wide["real_dollars"], wide["total_real_dollars"]).where(in_hierarchy)
+    wide["real_share_of_parent_pct"] = _pct(wide["real_dollars"], wide["parent_real_dollars"]).where(in_hierarchy)
+    wide["exclude_from_real_analysis"] = (wide["naics_code"] == CANNABIS) & (
+        wide["ref_date"] < CANNABIS_FIRST_ADJUSTED
+    )
+    wide["source_version_id"] = df["source_version_id"].iloc[0] if len(df) else None
+
+    columns = [
+        "ref_date", "naics_code", "naics_name", "naics_level", "parent_naics_code",
+        "current_dollars", "real_dollars", "implied_price_index",
+        "real_mom_growth_pct", "real_yoy_growth_pct",
+        "real_share_of_total_pct", "real_share_of_parent_pct",
+        "fisher_volume_dollars", "fisher_volume_mom_growth_pct", "fisher_volume_yoy_growth_pct",
+        "fisher_price_index", "exclude_from_real_analysis", "source_version_id",
+    ]
+    return wide[columns].sort_values(["naics_code", "ref_date"]).reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
 # Checks and report
 # ---------------------------------------------------------------------------
 
@@ -329,8 +437,11 @@ def check_shares(tables: dict[str, pd.DataFrame]) -> None:
         "province_share": ["share_pct", "coverage_pct"],
         "industry_share": ["share_of_total_pct", "share_of_parent_pct"],
         "ecommerce": ["ecommerce_share_pct"],
+        "price_volume": ["real_share_of_total_pct", "real_share_of_parent_pct"],
     }
     for name, cols in columns.items():
+        if name not in tables:
+            continue
         for col in cols:
             values = tables[name][col].dropna()
             if ((values < 0) | (values > MAX_SHARE_PCT)).any():
@@ -354,7 +465,7 @@ def build_report(tables: dict[str, pd.DataFrame]) -> dict:
 
     ecom_sa = ecom[ecom["adjustment"] == ADJ_SA]["ecommerce_share_pct"]
 
-    return {
+    report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "tables": {name: {"rows": int(len(df))} for name, df in tables.items()},
         "sales_monthly": {
@@ -365,7 +476,7 @@ def build_report(tables: dict[str, pd.DataFrame]) -> dict:
             "source_version_ids": sorted(sales["source_version_id"].unique().tolist()),
         },
         "province_share": {
-            "min_provinces_available": int(prov["provinces_available"].min()),
+            "min_provinces_available": None if prov.empty else int(prov["provinces_available"].min()),
             "months_with_all_provinces": int((prov.groupby("ref_date")["provinces_available"].first() == len(PROVINCES)).sum()),
             "min_coverage_pct": _round(prov["coverage_pct"].min()),
             "max_coverage_pct": _round(prov["coverage_pct"].max()),
@@ -382,6 +493,26 @@ def build_report(tables: dict[str, pd.DataFrame]) -> dict:
             "share_sa_max_pct": _round(ecom_sa.max()),
         },
     }
+    if "price_volume" in tables:
+        report["price_volume"] = _price_volume_report(tables["price_volume"])
+    return report
+
+
+def _price_volume_report(pv: pd.DataFrame) -> dict:
+    level1 = pv[pv["naics_level"] == 1].groupby("ref_date")["real_share_of_total_pct"].agg(["sum", "count"])
+    full = level1[level1["count"] == 9]
+    total = pv[pv["naics_code"] == TOTAL_RETAIL]
+    both = total.dropna(subset=["implied_price_index", "fisher_price_index"])
+    gap = (both["implied_price_index"] - both["fisher_price_index"]).abs()
+    return {
+        "months": int(pv["ref_date"].nunique()),
+        "industries": int(pv["naics_code"].nunique()),
+        "real_level1_months_checked": int(len(full)),
+        "real_level1_sum_min_pct": _round(full["sum"].min()),
+        "real_level1_sum_max_pct": _round(full["sum"].max()),
+        "implied_vs_fisher_price_max_abs_gap": _round(gap.max()),
+        "rows_excluded_from_real_analysis": int(pv["exclude_from_real_analysis"].sum()),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -394,7 +525,9 @@ def _write_parquet(df: pd.DataFrame, path: Path) -> None:
     tmp.replace(path)
 
 
-def build_gold(silver: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def build_gold(
+    silver: pd.DataFrame, silver_pv: pd.DataFrame | None = None
+) -> dict[str, pd.DataFrame]:
     sales = build_sales_monthly(silver)
     tables = {
         "sales_monthly": sales,
@@ -402,6 +535,8 @@ def build_gold(silver: pd.DataFrame) -> dict[str, pd.DataFrame]:
         "industry_share": build_industry_share(sales),
         "ecommerce": build_ecommerce(sales),
     }
+    if silver_pv is not None:
+        tables["price_volume"] = build_price_volume(silver_pv)
     check_shares(tables)
     return tables
 
@@ -411,7 +546,15 @@ def run(silver_dir: Path = SILVER_DIR, gold_dir: Path = GOLD_DIR) -> dict:
     logger.info("retail_sales: reading %s", path)
     silver = pd.read_parquet(path)
 
-    tables = build_gold(silver)
+    pv_path = silver_dir / "retail_price_volume.parquet"
+    silver_pv = None
+    if pv_path.exists():
+        logger.info("retail_price_volume: reading %s", pv_path)
+        silver_pv = pd.read_parquet(pv_path)
+    else:
+        logger.warning("retail_price_volume: %s not found, price_volume skipped", pv_path)
+
+    tables = build_gold(silver, silver_pv)
     report = build_report(tables)
 
     gold_dir.mkdir(parents=True, exist_ok=True)

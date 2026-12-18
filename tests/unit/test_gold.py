@@ -272,3 +272,119 @@ def test_run_writes_tables_and_report(tmp_path):
     assert report["ecommerce"]["last_period"] == "2024-03-01"
     back = pd.read_parquet(gold_dir / "sales_monthly.parquet")
     assert len(back) == len(silver)
+
+
+# --- price and volume -------------------------------------------------------
+
+M_CURRENT = "Retail sales in current prices"
+M_REAL = "Retail sales at 2017 constant prices (Unchained Laspeyres Index)"
+M_FVOL = "Retail sales Chained Fisher volume index (scaled to equal 100 in 2017)"
+M_FPRICE = "Fisher Chained Price Index (scaled to equal 100 in 2017)"
+
+
+def pv_series(naics, measure, vector, values, geo="Canada", start="2024-01-01"):
+    dates = pd.date_range(start, periods=len(values), freq="MS")
+    is_index = measure == M_FPRICE
+    dollars = [None if v is None or is_index else int(v * 1_000_000) for v in values]
+    return pd.DataFrame(
+        {
+            "ref_date": dates,
+            "geo": geo,
+            "naics_code": naics,
+            "naics_name": f"name {naics}",
+            "sales_price_and_volume": measure,
+            "vector": vector,
+            "value": [None if v is None else float(v) for v in values],
+            "value_dollars": pd.array(dollars, dtype="Int64"),
+            "source_version_id": "pv1",
+        }
+    )
+
+
+def pv_silver():
+    return silver_of(
+        pv_series("44-45", M_CURRENT, "a1", [1100, 1210, 1331]),
+        pv_series("44-45", M_REAL, "a2", [1000, 1000, 1000]),
+        pv_series("44-45", M_FVOL, "a3", [1000, 1010, 1020]),
+        pv_series("44-45", M_FPRICE, "a4", [110.0, 121.0, 133.1]),
+        pv_series("441", M_CURRENT, "b1", [550, 600, 650]),
+        pv_series("441", M_REAL, "b2", [400, 400, 480]),
+        pv_series("444", M_CURRENT, "c1", [550, 600, 650]),
+        pv_series("444", M_REAL, "c2", [600, 600, 520]),
+    )
+
+
+def test_pv_measure_mapping():
+    assert gold.pv_measure(M_CURRENT) == "current"
+    assert gold.pv_measure(M_REAL) == "real"
+    assert gold.pv_measure(M_FVOL) == "fisher_volume"
+    assert gold.pv_measure(M_FPRICE) == "fisher_price"
+    with pytest.raises(GoldError):
+        gold.pv_measure("something else")
+
+
+def test_price_volume_shape_and_columns():
+    out = gold.build_price_volume(pv_silver())
+    assert len(out) == 9                       # 3 industries x 3 months
+    total = out[out["naics_code"] == "44-45"].sort_values("ref_date")
+    assert total["current_dollars"].iloc[0] == 1100 * 1_000_000
+    assert total["fisher_price_index"].iloc[0] == pytest.approx(110.0)
+    ind = out[out["naics_code"] == "441"]
+    assert ind["fisher_volume_dollars"].isna().all()
+    assert ind["fisher_price_index"].isna().all()
+
+
+def test_price_volume_implied_price_and_real_shares():
+    out = gold.build_price_volume(pv_silver())
+    first = out[out["ref_date"] == "2024-01-01"].set_index("naics_code")
+    assert first.loc["44-45", "implied_price_index"] == pytest.approx(110.0)
+    assert first.loc["441", "real_share_of_total_pct"] == pytest.approx(40.0)
+    assert first.loc["444", "real_share_of_total_pct"] == pytest.approx(60.0)
+    assert pd.isna(first.loc["44-45", "real_share_of_total_pct"])
+
+
+def test_price_volume_growth():
+    out = gold.build_price_volume(pv_silver())
+    ind = out[out["naics_code"] == "441"].sort_values("ref_date").reset_index(drop=True)
+    assert pd.isna(ind["real_mom_growth_pct"].iloc[0])
+    assert ind["real_mom_growth_pct"].iloc[2] == pytest.approx(20.0)
+    total = out[out["naics_code"] == "44-45"].sort_values("ref_date").reset_index(drop=True)
+    assert total["fisher_volume_mom_growth_pct"].iloc[1] == pytest.approx(1.0)
+
+
+def test_price_volume_cannabis_flag_before_2020():
+    silver = silver_of(
+        pv_series("44-45", M_REAL, "a", [1000, 1000, 1000], start="2019-11-01"),
+        pv_series("459993", M_REAL, "b", [5, 6, 7], start="2019-11-01"),
+    )
+    out = gold.build_price_volume(silver)
+    flagged = out[out["exclude_from_real_analysis"]]
+    assert set(flagged["naics_code"]) == {"459993"}
+    assert list(flagged["ref_date"].dt.strftime("%Y-%m")) == ["2019-11", "2019-12"]
+
+
+def test_price_volume_rejects_other_geography_duplicates_and_unknown_measure():
+    with pytest.raises(GoldError):
+        gold.build_price_volume(silver_of(pv_series("44-45", M_REAL, "a", [1], geo="Ontario")))
+    dup = pv_series("44-45", M_REAL, "a", [1, 2])
+    with pytest.raises(GoldError):
+        gold.build_price_volume(pd.concat([dup, dup], ignore_index=True))
+    with pytest.raises(GoldError):
+        gold.build_price_volume(silver_of(pv_series("44-45", "Mystery", "a", [1])))
+
+
+def test_run_builds_price_volume_when_silver_exists(tmp_path):
+    silver_dir = tmp_path / "silver"
+    silver_dir.mkdir()
+    sales = silver_of(
+        total("Canada", "vc", [100, 101, 102]),
+        make_series("Canada", "44-45", gold.SALES_ECOM, gold.ADJ_SA, "e", [5, 6, 7]),
+        make_series("Canada", "44-45", gold.SALES_TOTAL, gold.ADJ_SA, "t", [100, 100, 100]),
+    )
+    sales.to_parquet(silver_dir / "retail_sales.parquet", index=False)
+    pv_silver().to_parquet(silver_dir / "retail_price_volume.parquet", index=False)
+
+    report = gold.run(silver_dir, tmp_path / "gold")
+    assert (tmp_path / "gold" / "price_volume.parquet").exists()
+    assert report["tables"]["price_volume"]["rows"] == 9
+    assert report["price_volume"]["months"] == 3
