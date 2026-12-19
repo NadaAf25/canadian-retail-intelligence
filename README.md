@@ -2,7 +2,7 @@
 
 End-to-end data platform on Statistics Canada retail data: ingestion, warehouse, dbt, forecasting and Power BI.
 
-> **Status:** in progress. Phases 1 to 6 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake and the PostgreSQL star-schema warehouse). Next: Phase 7, the dbt transformation layer.
+> **Status:** in progress. Phases 1 to 7 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake, the PostgreSQL star-schema warehouse and the dbt transformation layer). Next: Phase 8, exploratory data analysis and business analytics.
 
 ## Overview
 
@@ -96,6 +96,23 @@ Design choices:
 | Pytest, GitHub Actions | Testing and CI |
 | Power BI Desktop | Dashboard |
 
+## Analytics engineering (dbt)
+
+dbt Core reads the warehouse and builds the analytical models: 6 staging views, 4 intermediate models and 5 marts (15 models, 61 data tests). Growth rates and shares are recomputed in SQL following the KPI dictionary (month-over-month on seasonally adjusted data only, year-over-year on unadjusted data, never mixed, NULL rather than 0 when the reference period is unavailable).
+
+The dbt results are reconciled with the Python Gold layer by tests with a tolerance fixed in advance (exact for dollar values, 0.001 percentage point for growth and shares). The first reconciliation found 144 differences, caused by excluded cannabis months. The Gold layer was fixed and the reconciliation now passes.
+
+dbt runs in its own virtual environment (versions pinned in `requirements-dbt.txt`):
+
+```powershell
+.\.venv-dbt\Scripts\Activate.ps1
+. .\dbt\load_env.ps1
+cd dbt
+dbt build
+```
+
+Details, test strategy and the note on the optional dbt State plugin: [docs/architecture/dbt_layer.md](docs/architecture/dbt_layer.md).
+
 ## Roadmap
 
 | Phase | Name | Status |
@@ -106,8 +123,8 @@ Design choices:
 | 4 | Data ingestion pipeline | Done |
 | 5 | Data lake and transformation (Bronze / Silver / Gold) | Done |
 | 6 | Data warehouse and dimensional modeling | Done |
-| 7 | dbt transformation layer | Next |
-| 8 | Exploratory data analysis and business analytics | Planned |
+| 7 | dbt transformation layer | Done |
+| 8 | Exploratory data analysis and business analytics | Next |
 | 9 | Advanced analytics and forecasting | Planned |
 | 10 | Power BI dashboard | Planned |
 | 11 | Orchestration and automation | Planned |
