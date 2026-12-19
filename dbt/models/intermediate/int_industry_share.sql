@@ -1,3 +1,4 @@
+{{ config(materialized='table') }}
 {#
   Industry shares of total retail sales.
   Same geography, same month, same seasonal adjustment, total retail sales only

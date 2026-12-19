@@ -1,3 +1,4 @@
+{{ config(materialized='table') }}
 {#
   Retail sales enriched with labels and growth rates recomputed in SQL.
 

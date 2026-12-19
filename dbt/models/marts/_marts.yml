@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: mart_national_sales
+    description: "Canada, total retail trade, total retail sales, seasonally adjusted and unadjusted, with MoM (SA only) and YoY (unadjusted only)."
+    columns:
+      - name: date_key
+        data_tests: [not_null]
+      - name: adjustment
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Seasonally adjusted', 'Unadjusted']
+  - name: mart_province_sales
+    description: "Provinces and territories: total retail sales, share of Canada, coverage and growth."
+    columns:
+      - name: date_key
+        data_tests: [not_null]
+      - name: geo_name
+        data_tests: [not_null]
+  - name: mart_industry_sales
+    description: "Industries by geography: shares of total and of parent, plus growth."
+    columns:
+      - name: date_key
+        data_tests: [not_null]
+      - name: naics_code
+        data_tests: [not_null]
+  - name: mart_ecommerce_sales
+    description: "Canada e-commerce sales and share of total retail sales, computed within the same adjustment."
+    columns:
+      - name: date_key
+        data_tests: [not_null]

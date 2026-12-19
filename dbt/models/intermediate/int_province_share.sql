@@ -1,3 +1,4 @@
+{{ config(materialized='table') }}
 {#
   Provincial and territorial share of Canadian total retail sales (44-45).
   Same month, same seasonal adjustment.
