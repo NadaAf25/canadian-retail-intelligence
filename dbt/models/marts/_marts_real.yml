@@ -1,0 +1,10 @@
+version: 2
+
+models:
+  - name: mart_real_sales
+    description: "Canada, seasonally adjusted, inflation-adjusted sales by industry. Laspeyres for industries and shares, Fisher for the total's headline growth."
+    columns:
+      - name: date_key
+        data_tests: [not_null]
+      - name: industry_key
+        data_tests: [not_null]

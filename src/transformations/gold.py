@@ -414,6 +414,15 @@ def build_price_volume(silver_pv: pd.DataFrame) -> pd.DataFrame:
     wide["exclude_from_real_analysis"] = (wide["naics_code"] == CANNABIS) & (
         wide["ref_date"] < CANNABIS_FIRST_ADJUSTED
     )
+    # Growth and shares are NULL when the month, or the month it is compared with, is
+    # excluded from real analysis (only cannabis, whose first adjusted month is 2020-01).
+    is_cannabis = wide["naics_code"] == CANNABIS
+    mom_reference_ok = ~is_cannabis | (wide["ref_date"] >= CANNABIS_FIRST_ADJUSTED + pd.DateOffset(months=1))
+    yoy_reference_ok = ~is_cannabis | (wide["ref_date"] >= CANNABIS_FIRST_ADJUSTED + pd.DateOffset(months=12))
+    wide["real_mom_growth_pct"] = wide["real_mom_growth_pct"].where(mom_reference_ok)
+    wide["real_yoy_growth_pct"] = wide["real_yoy_growth_pct"].where(yoy_reference_ok)
+    for share_column in ("real_share_of_total_pct", "real_share_of_parent_pct"):
+        wide[share_column] = wide[share_column].where(~wide["exclude_from_real_analysis"])
     wide["source_version_id"] = df["source_version_id"].iloc[0] if len(df) else None
 
     columns = [
