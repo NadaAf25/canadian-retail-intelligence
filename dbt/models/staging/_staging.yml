@@ -1,0 +1,104 @@
+version: 2
+
+models:
+  - name: stg_dim_date
+    description: Months of the analysis period (renamed and typed from warehouse.dim_date).
+    columns:
+      - name: date_key
+        description: yyyymmdd of the first day of the month.
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        data_tests: [unique, not_null]
+      - name: season
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Winter', 'Spring', 'Summer', 'Fall']
+
+  - name: stg_dim_geography
+    description: Canada, provinces/territories and CMAs.
+    columns:
+      - name: geography_key
+        data_tests: [unique, not_null]
+      - name: geo_name
+        data_tests: [unique, not_null]
+      - name: geo_level
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['country', 'province', 'cma']
+
+  - name: stg_dim_industry
+    description: NAICS retail industries.
+    columns:
+      - name: industry_key
+        data_tests: [unique, not_null]
+      - name: naics_code
+        data_tests: [unique, not_null]
+      - name: parent_naics_code
+        description: NULL for the total retail trade (44-45).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_dim_industry')
+                field: naics_code
+
+  - name: stg_dim_measure
+    description: Sales type x adjustment.
+    columns:
+      - name: measure_key
+        data_tests: [unique, not_null]
+      - name: adjustment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Seasonally adjusted', 'Unadjusted']
+
+  - name: stg_fact_retail_sales
+    description: >
+      One row per month x geography x industry x measure. Unavailable values are NULL
+      with is_available = false.
+    columns:
+      - name: vector
+        data_tests: [not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_dim_date'), field: date_key}
+      - name: geography_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_dim_geography'), field: geography_key}
+      - name: industry_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_dim_industry'), field: industry_key}
+      - name: measure_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_dim_measure'), field: measure_key}
+      - name: is_available
+        data_tests: [not_null]
+
+  - name: stg_fact_price_volume
+    description: >
+      One row per month x industry (Canada, seasonally adjusted). Rows flagged
+      exclude_from_real_analysis must not be used for real-sales analysis.
+    columns:
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_dim_date'), field: date_key}
+      - name: industry_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_dim_industry'), field: industry_key}
+      - name: exclude_from_real_analysis
+        data_tests: [not_null]

@@ -253,3 +253,5 @@ postgres_data/
 .DS_Store
 Thumbs.db
 .venv-dbt/
+
+dbt/.user.yml

@@ -22,3 +22,6 @@ models:
     marts:
       +materialized: table
       +schema: marts
+
+flags:
+  manage_state: false

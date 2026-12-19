@@ -1,0 +1,25 @@
+version: 2
+
+sources:
+  - name: warehouse
+    description: >
+      PostgreSQL star schema loaded from the Python Gold layer
+      (src/warehouse/load.py). dbt reads these tables and never reloads them.
+    schema: warehouse
+    tables:
+      - name: dim_date
+        description: One row per month (117 months, 2017-01 to 2026-09).
+      - name: dim_geography
+        description: Canada, provinces/territories and census metropolitan areas (23 rows).
+      - name: dim_industry
+        description: NAICS retail industries with their parent (30 rows).
+      - name: dim_measure
+        description: Sales type x seasonal adjustment (4 rows).
+      - name: fact_retail_sales
+        description: >
+          Monthly retail sales. Grain: month x geography x industry x measure.
+          Unavailable values (suppressed by Statistics Canada) are NULL with is_available = false.
+      - name: fact_price_volume
+        description: >
+          Real sales, price and volume. Grain: month x industry, Canada only,
+          seasonally adjusted. Never joined to fact_retail_sales.
