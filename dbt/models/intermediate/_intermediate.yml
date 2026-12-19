@@ -1,0 +1,37 @@
+version: 2
+
+models:
+  - name: int_sales_growth
+    description: >
+      Retail sales with labels and growth recomputed in SQL. MoM only on seasonally
+      adjusted series, YoY only on unadjusted series, NULL when the reference period
+      is unavailable.
+    columns:
+      - name: vector
+        data_tests: [not_null]
+      - name: mom_growth_pct
+        description: Month over month, in percent. Seasonally adjusted rows only.
+      - name: yoy_growth_pct
+        description: Year over year, in percent. Unadjusted rows only.
+
+  - name: int_industry_share
+    description: >
+      Industry share of total retail trade (44-45) and of the parent industry, same
+      geography, month and adjustment.
+    columns:
+      - name: share_of_total_pct
+      - name: share_of_parent_pct
+
+  - name: int_province_share
+    description: >
+      Province or territory share of Canadian total retail sales, with a coverage
+      indicator.
+    columns:
+      - name: provinces_total
+      - name: provinces_available
+      - name: coverage_pct
+
+  - name: int_ecommerce_share
+    description: E-commerce share of total retail sales, same adjustment.
+    columns:
+      - name: ecommerce_share_pct

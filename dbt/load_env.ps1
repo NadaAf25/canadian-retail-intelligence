@@ -7,3 +7,4 @@ Get-Content .env | ForEach-Object {
 }
 $env:DBT_PROFILES_DIR = (Resolve-Path "dbt").Path
 Write-Host "Environment loaded (host=$env:POSTGRES_HOST db=$env:POSTGRES_DB user=$env:POSTGRES_USER)"
+$env:DBT_ENGINE_MANAGE_STATE = "false"
