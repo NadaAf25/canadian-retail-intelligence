@@ -2,7 +2,7 @@
 
 End-to-end data platform on Statistics Canada retail data: ingestion, warehouse, dbt, forecasting and Power BI.
 
-> **Status:** in progress. Phases 1 to 7 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake, the PostgreSQL star-schema warehouse and the dbt transformation layer). Next: Phase 8, exploratory data analysis and business analytics.
+> **Status:** in progress. Phases 1 to 8 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake, the PostgreSQL star-schema warehouse, the dbt transformation layer and the exploratory data analysis). Next: Phase 9, advanced analytics and forecasting.
 
 ## Overview
 
@@ -113,6 +113,29 @@ dbt build
 
 Details, test strategy and the note on the optional dbt State plugin: [docs/architecture/dbt_layer.md](docs/architecture/dbt_layer.md).
 
+## Business analytics
+
+Phase 8 answers 26 business questions in six notebooks that read the dbt marts through `src/analytics/load_marts.py`. Every conclusion was written from the exact figures, and the charts are saved in `docs/figures/`. The full write-up, with its limits, is in the [EDA report](docs/project_reports/eda_report.md).
+
+| Notebook | Topic | Questions |
+|----------|-------|-----------|
+| `02_national_analysis` | National sales, trend, slowdowns | 4 |
+| `03_provincial_analysis` | Provinces and territories: ranking, growth, shares | 4 |
+| `04_industry_analysis` | Industries, 2020 shock, cannabis | 5 |
+| `05_real_analysis` | Prices versus volumes (real sales) | 5 |
+| `06_ecommerce_analysis` | E-commerce weight, pandemic, growth, seasonality | 4 |
+| `07_seasonality_analysis` | Seasonal pattern of total retail sales | 4 |
+
+Main results (2017-2025, current dollars unless stated):
+
+- Retail sales grew from 612.4 to 843.6 billion CAD (+4.08% a year), but only +1.96% a year in volume: prices explain +2.09% a year.
+- Ontario and Quebec make up 60.0% of sales. Three industries (motor vehicles, food and beverage, general merchandise) make up 60.7%.
+- Total sales fell 31.6% between February and April 2020 and were back at their February level in June 2020. Clothing needed 15 months.
+- Online sales grew 3.8 times (share 2.57% to 7.02%). The data show a possible break in the series in January 2024, which the source does not explain.
+- Sales are lowest in February and highest in May, and the pattern is stable from year to year. The year-end effect is moderate for total retail.
+
+Limits stated in the report: nominal values for provinces, no e-commerce detail by industry or province, cannabis excluded from real analysis before 2020, and unstable small series (territories, level-2 industries).
+
 ## Roadmap
 
 | Phase | Name | Status |
@@ -124,8 +147,8 @@ Details, test strategy and the note on the optional dbt State plugin: [docs/arch
 | 5 | Data lake and transformation (Bronze / Silver / Gold) | Done |
 | 6 | Data warehouse and dimensional modeling | Done |
 | 7 | dbt transformation layer | Done |
-| 8 | Exploratory data analysis and business analytics | Next |
-| 9 | Advanced analytics and forecasting | Planned |
+| 8 | Exploratory data analysis and business analytics | Done |
+| 9 | Advanced analytics and forecasting | Next |
 | 10 | Power BI dashboard | Planned |
 | 11 | Orchestration and automation | Planned |
 | 12 | Testing, documentation and portfolio | Planned |
@@ -139,6 +162,7 @@ Details, test strategy and the note on the optional dbt State plugin: [docs/arch
 - [Source assessment](docs/data_dictionary/source_assessment.md)
 - [Data dictionary](docs/data_dictionary/data_dictionary.md)
 - [Technical architecture](docs/architecture/architecture.md)
+- [EDA report](docs/project_reports/eda_report.md)
 
 ## Project Structure
 
