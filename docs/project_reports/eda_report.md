@@ -7,7 +7,7 @@
 
 ## 1. Purpose and method
 
-This report answers 22 business questions on Canadian retail sales, in five notebooks plus one real-sales notebook. Every conclusion was written after the exact figures were seen, and every figure comes from a dbt mart that is reconciled with the Python Gold layer.
+This report answers 26 business questions on Canadian retail sales, in six analysis notebooks (02 to 07). Every conclusion was written after the exact figures were seen, and every figure comes from a dbt mart that is reconciled with the Python Gold layer.
 
 | Notebook | Mart | Questions |
 |----------|------|-----------|
@@ -16,6 +16,7 @@ This report answers 22 business questions on Canadian retail sales, in five note
 | `04_industry_analysis` | `mart_industry_sales` | 5 |
 | `05_real_analysis` | `mart_real_sales` | 5 |
 | `06_ecommerce_analysis` | `mart_ecommerce_sales` | 4 |
+| `07_seasonality_analysis` | `mart_national_sales` | 4 |
 
 Rules applied in all notebooks (KPI dictionary):
 
@@ -33,7 +34,8 @@ Rules applied in all notebooks (KPI dictionary):
 3. **Three industries make up 60.7% of sales**: motor vehicles and parts (27.2%), food and beverage (18.8%) and general merchandise (14.7%). General merchandise gained the most share (+3.10 points) and gasoline stations lost the most (-1.97).
 4. **The 2020 shock was deep and short for the total**: -31.6% between February and April 2020, back to the February level in June 2020. Industries differ widely: clothing fell 81.0% and needed 15 months.
 5. **Online sales grew 3.8 times** (15.76 to 59.24 billion CAD) and their share went from 2.57% to 7.02%. Growth has slowed: +5.74% over the last 12 months against +12.32% in 2023-2025.
-6. **Recent growth is mostly prices.** Real growth over the last 12 months is +0.99%, against +1.92% in 2023-2025, and prices account for about three quarters of the nominal growth.
+6. **Retail is seasonal, but moderately.** February is the lowest month (index 80.2) and May the highest (109.5), a 29.3-point gap. November and December hold 17.63% of annual sales against 16.67% if spread evenly. The pattern is stable from year to year, with a narrowing amplitude since 2022.
+7. **Recent growth is mostly prices.** Real growth over the last 12 months is +0.99%, against +1.92% in 2023-2025, and prices account for about three quarters of the nominal growth.
 
 ## 3. National performance (notebook 02)
 
@@ -82,18 +84,30 @@ Rules applied in all notebooks (KPI dictionary):
 | Q3. Growth vs rest | Faster than the rest of retail in 6 of 8 years (not in 2022 and 2025). Last 12 months +5.74% against +3.83% for the rest of retail. |
 | Q4. Seasonality | November and December are about 30% above an average month for e-commerce (index 130.0 and 131.1), against 5% to 6% for total retail. The share ranges from 5.86% (August) to 8.17% (November). |
 
-## 8. What the analyses show together
+## 8. Seasonality (notebook 07)
+
+Unadjusted national series, complete years 2017-2025, with 2020 excluded from the index because its spring collapse is not a seasonal pattern. The index is the month's sales divided by the average month of the same year (100 = average month).
+
+| Question | Finding |
+|----------|---------|
+| Q1. Pattern | February is the lowest month (index 80.2) and January the second lowest (82.1); March (96.4) and April (98.8) are still below average. May is the highest (109.5), then June (106.7) and December (106.6). About 6.6 points of February's low level come from its length (daily index 86.8). |
+| Q2. Year-end | November and December make up 17.63% of annual sales (17.44% to 17.91%), against 16.67% if spread evenly. The December index is 106.6, only 1.6 points above November. For e-commerce the same months are about 30% above average. |
+| Q3. Stability | The index of each month varies by 1.08 points (August) to 2.79 points (May) between years. Since 2017-2019, February rose by 3.23 points and May fell by 1.93: the amplitude has narrowed. 2020 does not follow the pattern (April index 69.3). |
+| Q4. Extreme months | May is the highest month in six of nine years and February the lowest in six. The gap between the highest and the lowest month goes from 43.3% (2018) to 30.2% (2024), outside 2020 (63.4%). |
+
+## 9. What the analyses show together
 
 - **Nominal growth overstates real growth.** The same retail total grows 4.08% a year in dollars and 1.96% in volume. Any ranking by dollars (provinces, industries, shares) carries the price effect, and real values exist only for Canada and for industries.
 - **Industry mix explains part of the provincial differences, but the data do not prove it.** Gasoline weighs most in the provinces where its share is highest, and gasoline is the industry with the strongest swings, but sales by province and industry are not decomposed here.
 - **Recovery in dollars is not recovery in volume.** The total is 37.2% above February 2020 in dollars and 17.2% in volume.
 - **Concentration is stable.** Ontario and Quebec hold 60.0% of sales and the three largest industries hold 60.7%. Share changes between 2017 and 2025 are small (largest: Quebec +1.10 points, general merchandise +3.10).
 
-## 9. Limits
+## 10. Limits
 
 - **Nominal values.** Provincial and most industry results are in current dollars. Real values exist for Canada and industries only.
 - **Possible break in the e-commerce series in January 2024.** Online sales rise 24.8% in one month (the share goes from 5.47% to 6.75%) while total retail rises 1.2%. The data do not explain it; it should be read as a possible break before it is read as a trend, and the notes of the source table should be checked.
 - **Cannabis.** It starts in October 2018 and is seasonally adjusted from January 2020 only. It is excluded from real analysis before 2020 and it inflates the growth of miscellaneous retailers (459B) and of the group that contains it (459).
+- **Simple seasonal index.** It is a ratio to the average month, not a model: it does not separate the trend inside the year, and calendar effects (weekends, Easter) are not removed. 2020 is excluded by choice.
 - **Small series are unstable.** The territories (provincial growth) and level-2 industries (real growth: miscellaneous retailers -18.57% in 2024 then +4.23% in 2025) swing widely. The total and level 1 are more reliable.
 - **No e-commerce detail.** The source gives e-commerce for total Canadian retail only, so the contribution of each industry or province cannot be measured.
 - **Territory coverage.** Some province-industry cells are unavailable for the territories (16 cells); they are left empty, not estimated.
@@ -102,14 +116,15 @@ Rules applied in all notebooks (KPI dictionary):
 - **Where, not why.** Sales are recorded where the sale takes place, not where the buyer lives, and the analyses do not attribute causes.
 - **Revisions.** Statistics Canada may revise published values. The Bronze layer keeps the version used (`source_version_id`).
 
-## 10. Implications for the forecasting phase (Phase 9)
+## 11. Implications for the forecasting phase (Phase 9)
 
 - Forecast the **seasonally adjusted total retail series** first: it is the most reliable and its history is complete (117 months). Nominal and real forecasts must be kept apart.
 - The **2020 shock** (-23.0% in April 2020) is an exception outside the usual variation (standard deviation 1.55 points). The validation must report results with and without it.
 - With only nine complete years, the chronological split must leave enough months for training and testing, and the forecast should be compared with seasonal naive and naive baselines.
+- **Seasonality is regular and moderate** (February index 80.2, May 109.5, stable from year to year but narrowing since 2022): a model with a seasonal component is justified, and the seasonal naive baseline (same month of the previous year) will be a demanding benchmark.
 - Year-over-year growth has been stable at +2.85% (2023-2025) to +3.94% (last 12 months). Nominal forecasts will mostly reflect prices, which is stated in the documentation of the model limits.
 - E-commerce should not be forecast from its trend without handling the January 2024 step.
 
-## 11. Reproducibility
+## 12. Reproducibility
 
 Each figure can be reproduced from the notebooks in `notebooks/` after `python -m src.warehouse.load` and `dbt build`. Charts are saved in `docs/figures/`. The tests (`python -m pytest -q`) cover the reader module `src/analytics/load_marts.py`.
