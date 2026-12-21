@@ -2,7 +2,7 @@
 
 End-to-end data platform on Statistics Canada retail data: ingestion, warehouse, dbt, forecasting and Power BI.
 
-> **Status:** in progress. Phases 1 to 8 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake, the PostgreSQL star-schema warehouse, the dbt transformation layer and the exploratory data analysis). Next: Phase 9, advanced analytics and forecasting.
+> **Status:** in progress. Phases 1 to 9 are complete (business understanding, data discovery, development environment, data ingestion pipeline, the Bronze / Silver / Gold data lake, the PostgreSQL star-schema warehouse, the dbt transformation layer, the exploratory data analysis and the 12-month forecast). Next: Phase 10, the Power BI dashboard.
 
 ## Overview
 
@@ -91,7 +91,7 @@ Design choices:
 | Parquet | Data lake storage (Silver / Gold) |
 | PostgreSQL | Data warehouse (star schema) |
 | dbt Core | Analytics engineering |
-| Scikit-learn, Statsmodels | Forecasting |
+| Statsmodels | Forecasting (Holt and Holt-Winters exponential smoothing) |
 | Apache Airflow, Docker | Orchestration and reproducibility |
 | Pytest, GitHub Actions | Testing and CI |
 | Power BI Desktop | Dashboard |
@@ -136,6 +136,22 @@ Main results (2017-2025, current dollars unless stated):
 
 Limits stated in the report: nominal values for provinces, no e-commerce detail by industry or province, cannabis excluded from real analysis before 2020, and unstable small series (territories, level-2 industries).
 
+## Forecasting
+
+Phase 9 forecasts total retail sales for the 12 months after the last published month (October 2026 to September 2027), with prediction intervals, and measures how reliable the forecast is. The full write-up, with its limits, is the [forecasting report](docs/project_reports/forecasting_report.md).
+
+- **Method comparison** (`notebooks/08_forecasting.ipynb`): six methods (naive, seasonal naive, 3 and 12-month moving averages, damped Holt, Holt-Winters) are compared on a rolling-origin backtest (24 origins, 12-month horizon), with and without the 2020 shock. The unadjusted and the seasonally adjusted series are forecast separately and never mixed.
+- **Final forecast** (`notebooks/09_forecast.ipynb`): Holt-Winters for the unadjusted series and damped Holt for the seasonally adjusted series. The 80% and 95% intervals come from the real errors of the backtest, by horizon, with no assumed distribution, and are checked out of sample.
+- The history and the forecast are saved in `data/gold/forecast_retail_sales.parquet` and `.csv` (not versioned) for the dashboard.
+
+Main results:
+
+- Holt-Winters has the lowest error on the unadjusted series (MAPE 3.74%, against 5.69% for the seasonal naive reference) and damped Holt on the seasonally adjusted series (2.69%). The ranking of the methods is the same without 2020.
+- The next 12 months total about 914 to 915 billion CAD (+4.7% to +4.8% on the last 12 months). The unadjusted forecast is lowest in February 2027 and highest in May 2027.
+- Out of sample, the 80% intervals contain 91.5% (unadjusted) and 87.8% (seasonally adjusted) of the actual values, so they are cautious. The exception is the seasonally adjusted series at 9 to 12 months, where the 80% interval contains only 74.0%.
+
+Limits stated in the report: 117 months of history with one major shock, an under-forecast of the most recent growth, intervals that apply to single months (not to the 12-month total), forecasts in current dollars (prices and volumes are not separated) and no explanatory variables.
+
 ## Roadmap
 
 | Phase | Name | Status |
@@ -148,8 +164,8 @@ Limits stated in the report: nominal values for provinces, no e-commerce detail 
 | 6 | Data warehouse and dimensional modeling | Done |
 | 7 | dbt transformation layer | Done |
 | 8 | Exploratory data analysis and business analytics | Done |
-| 9 | Advanced analytics and forecasting | Next |
-| 10 | Power BI dashboard | Planned |
+| 9 | Advanced analytics and forecasting | Done |
+| 10 | Power BI dashboard | Next |
 | 11 | Orchestration and automation | Planned |
 | 12 | Testing, documentation and portfolio | Planned |
 
@@ -163,6 +179,7 @@ Limits stated in the report: nominal values for provinces, no e-commerce detail 
 - [Data dictionary](docs/data_dictionary/data_dictionary.md)
 - [Technical architecture](docs/architecture/architecture.md)
 - [EDA report](docs/project_reports/eda_report.md)
+- [Forecasting report](docs/project_reports/forecasting_report.md)
 
 ## Project Structure
 
@@ -171,7 +188,7 @@ canadian-retail-intelligence/
 ├── config/        # Pipeline and source configuration
 ├── data/          # Bronze / Silver / Gold layers (not versioned)
 ├── docs/          # Business and technical documentation
-├── src/           # Python source code (ingestion, transformations, warehouse)
+├── src/           # Python source code (ingestion, transformations, warehouse, analytics, forecasting)
 ├── sql/           # Warehouse schema and analysis queries
 ├── dbt/           # dbt project
 ├── airflow/       # Airflow DAGs
